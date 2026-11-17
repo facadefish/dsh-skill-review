@@ -1,0 +1,72 @@
+name: Bug 报告
+description: 报告一个可复现的问题（请勿粘贴真实 session id 或本机路径）
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先脱敏：不要粘贴真实 session id、盘符路径、公司/项目名。
+        需要附日志时，把 id 换成 `session-syn-0001` 这类合成值，把路径换成 `C:/proj/demo1`。
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 期望行为与实际行为各是什么？
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / 提交
+      description: 插件版本（package.json 里的 version）或 commit sha
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - 其他
+    validations:
+      required: true
+
+  - type: input
+    id: node
+    attributes:
+      label: Node 版本
+      placeholder: v24.x
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关输出（已脱敏）
+      description: 测试输出、错误栈、API 返回。请确认不含真实 id / 路径。
+      render: text
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私确认
+      options:
+        - label: 我已移除真实 session id、盘符路径与项目名
+          required: true

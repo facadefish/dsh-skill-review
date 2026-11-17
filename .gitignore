@@ -1,0 +1,7 @@
+# 本机运行时/测试产物
+.tmp/
+node_modules/
+
+# 含真实 session id 与本机盘符路径的扫描快照，禁止入库
+scan-result.json
+test/fixtures/scan-frozen.json

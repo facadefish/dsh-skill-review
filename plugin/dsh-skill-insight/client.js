@@ -1,0 +1,1010 @@
+/**
+ * dsh-skill-insight —— Web 客户端（零构建，手写 __ModuleLoader__ 模块）。
+ *
+ * ── 它是怎么被加载的 ────────────────────────────────────────────────
+ * 宿主在页面里内置了 `window.__ModuleLoader__`。浏览器按 `dsh.client` 的声明
+ * 拉到这个文件后，直接执行 `load({id, factory})`；`factory(require)` 返回的
+ * 对象就是 Cordis 插件（`apply` + `inject`）。这里不经过打包器，所以：
+ *   • 不能写 JSX，一律用 `React.createElement`（别名 h）；
+ *   • 只能 require 浏览器模块表里已有的东西，本文件只 require('react')；
+ *   • 样式不能 import，只能拼一段 CSS 字符串在 apply 里注入 <style>。
+ *
+ * ── 数据从哪来 ──────────────────────────────────────────────────────
+ * 客户端**不读文件、不碰会话日志**。每个视图只向宿主插件发一个同源请求：
+ *   #/overview                 GET /overview
+ *   #/skills                   GET /skills?sort=loads|sessions|exposures|failures|name
+ *   #/skill/<name>             GET /skill?name=<name>
+ *   #/sessions                 GET /sessions
+ *   #/session/<sessionId>      GET /session?id=<id>
+ *   #/instance/<sid>/<iid>     GET /instance?session=<sid>&id=<iid>
+ * 宿主把「日志 → 实例 → 聚合」算完再返回；前端只负责排版，不做二次计算。
+ * 唯一的例外是纯展示的派生（比如把实例的 repeat 数出来），这种计算不产生
+ * 新的口径，只在页面上做。
+ *
+ * ── 一个页面的结构 ──────────────────────────────────────────────────
+ *   MainView（外壳：标题/导航/刷新/设置抽屉）
+ *     ├─ OverviewView    总览
+ *     ├─ SkillsView      技能列表
+ *     ├─ SkillView       单技能画像 + 实例列表
+ *     ├─ SessionsView    会话列表
+ *     ├─ SessionView     单会话轨迹 + 时间线 + 空白段
+ *     └─ InstanceView    单次实例（五段证据）
+ *   基础组件：Card / Kpi / Table / List / Bar / Tier / Badge / Link / Empty。
+ *
+ * ── 两个约定，读代码时先记住 ────────────────────────────────────────
+ * 1. **缺数据不写 0**：null/undefined 统一显示「不可获得」，避免把「没记录」
+ *    误读成「记录了 0 次」。证据档位（Tier）跟着数字走：直接记录 / 关联行为 /
+ *    推定 / 不可观察 / 估算。
+ * 2. **文案不写因果**：模板句里不出现「导致/带来/促成/因为/所以/证明」，
+ *    只陈述「什么时候发生了什么」。禁词规则在宿主 `lib/summarize.js`。
+ *
+ * ── 建议的阅读顺序 ──────────────────────────────────────────────────
+ * DICT（文案）→ 基础组件 → 一个视图（推荐 SkillView）→ MainView → apply。
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-skill-insight',
+  factory: require => {
+    const module = { exports: {} }
+    const exports = module.exports
+    const React = require('react')
+    const h = React.createElement
+    const useState = React.useState
+    const useEffect = React.useEffect
+    const useMemo = React.useMemo
+    const useCallback = React.useCallback
+
+    const NS = 'dsh-skill-insight'
+    const ID = 'dsh-skill-insight'
+    const API = '/api/dsh-skill-insight'
+    // inject 声明的是「工厂到达顺序」：先等 slots 与 locale 两个服务可用，
+    // apply 才会被调用。浏览器模块表里的 react 属于基线，不用写进 inject。
+    const inject = ['slots', 'locale']
+
+    /**
+     * 全部可见文案。键名是稳定契约（测试会按 key 断言），中英各一份；
+     * 语言由宿主当前 locale 决定，`t(key)` 在 apply 里绑定。
+     * 新增文案必须同时补 zh 和 en，否则英文界面会退化成键名。
+     */
+    const DICT = {
+      zh: {
+        'nav.title': '技能使用',
+        'app.title': '技能使用事实页',
+        'app.subtitle': '每一层都能回到会话日志里的原始事件',
+        'action.refresh': '刷新索引',
+        'action.reload': '重新载入',
+        'action.export': '导出 JSON',
+        'action.openSession': '在原会话中打开',
+        'action.settings': '设置',
+        'action.back': '返回',
+        'action.search': '筛选',
+        'state.loading': '读取中…',
+        'state.empty': '还没有会话数据，点刷新开始索引',
+        'state.emptyFilter': '没有符合筛选条件的记录',
+        'state.error': '读取失败',
+        'state.indexing': '正在建立索引…',
+        'label.sessions': '会话',
+        'label.skills': '技能',
+        'label.loads': '加载',
+        'label.userLoads': '显式调用',
+        'label.failures': '失败',
+        'label.duplicates': '重复',
+        'label.chars': '注入字符',
+        'label.catalogMessages': '目录消息',
+        'label.catalogChars': '目录字符',
+        'label.republish': '重复发布',
+        'label.triggerRate': '触发率',
+        'label.failureRate': '失败率',
+        'label.exposures': '曝光会话',
+        'label.triggeredSessions': '触发会话',
+        'label.project': '项目',
+        'label.tier': '证据',
+        'label.summary': '结论',
+        'label.trend': '按周',
+        'label.phases': '任务阶段（推定）',
+        'label.taskTypes': '任务类型（推定）',
+        'label.topSkills': '加载最多的技能',
+        'label.untriggered': '曝光但没触发',
+        'label.coParticipants': '同会话一起加载',
+        'label.timeline': '时间线',
+        'label.instances': '使用实例',
+        'label.blanks': '空白段',
+        'label.basis': '依据',
+        'label.confidence': '置信度',
+        'label.badges': '标记',
+        'badge.duplicate': '重复加载',
+        'badge.failure': '失败',
+        'badge.empty': '空内容',
+        'badge.noActivity': '无可见活动',
+        'badge.compacted': '已压缩',
+        'badge.subagent': '子代理',
+        'badge.capture': '仅采集',
+        'badge.user': '用户显式调用',
+        'settings.capture': '旁路采集',
+        'settings.ai': 'AI 归纳',
+        'settings.on': '开',
+        'settings.off': '关',
+        'settings.note': '取值来自插件配置，改配置需要编辑插件条目后重启宿主。',
+      },
+      en: {
+        'nav.title': 'Skill usage',
+        'app.title': 'Skill usage facts',
+        'app.subtitle': 'Every level drills back to raw session events',
+        'action.refresh': 'Refresh index',
+        'action.reload': 'Reload',
+        'action.export': 'Export JSON',
+        'action.openSession': 'Open original session',
+        'action.settings': 'Settings',
+        'action.back': 'Back',
+        'action.search': 'Filter',
+        'state.loading': 'Loading…',
+        'state.empty': 'No session data yet. Press refresh to index.',
+        'state.emptyFilter': 'No rows match the filter',
+        'state.error': 'Request failed',
+        'state.indexing': 'Building the index…',
+        'label.sessions': 'Sessions',
+        'label.skills': 'Skills',
+        'label.loads': 'Loads',
+        'label.userLoads': 'Explicit calls',
+        'label.failures': 'Failures',
+        'label.duplicates': 'Duplicates',
+        'label.chars': 'Injected chars',
+        'label.catalogMessages': 'Catalog messages',
+        'label.catalogChars': 'Catalog chars',
+        'label.republish': 'Republished',
+        'label.triggerRate': 'Trigger rate',
+        'label.failureRate': 'Failure rate',
+        'label.exposures': 'Exposed sessions',
+        'label.triggeredSessions': 'Triggered sessions',
+        'label.project': 'Project',
+        'label.tier': 'Evidence',
+        'label.summary': 'Summary',
+        'label.trend': 'By week',
+        'label.phases': 'Task phase (inferred)',
+        'label.taskTypes': 'Task type (inferred)',
+        'label.topSkills': 'Most loaded skills',
+        'label.untriggered': 'Exposed, never loaded',
+        'label.coParticipants': 'Loaded in the same session',
+        'label.timeline': 'Timeline',
+        'label.instances': 'Usage instances',
+        'label.blanks': 'Blank stretches',
+        'label.basis': 'Basis',
+        'label.confidence': 'Confidence',
+        'label.badges': 'Badges',
+        'badge.duplicate': 'Duplicate load',
+        'badge.failure': 'Failed',
+        'badge.empty': 'Empty content',
+        'badge.noActivity': 'No visible activity',
+        'badge.compacted': 'Compacted',
+        'badge.subagent': 'Subagent',
+        'badge.capture': 'Capture only',
+        'badge.user': 'Explicit call',
+        'settings.capture': 'Side-channel capture',
+        'settings.ai': 'AI summary',
+        'settings.on': 'on',
+        'settings.off': 'off',
+        'settings.note': 'Values come from plugin config; edit the plugin entry and restart the host to change them.',
+      },
+    }
+
+    // T 是「当前语言的取词函数」，由 apply() 在插件启动时绑定；在此之前
+    // 调用会退化为返回键名（只可能发生在测试里，生产不会）。
+    let T = key => key
+    // 宿主会话工作区服务（可选）。有它就能「在原会话中打开」，没有时页面
+    // 仍可正常浏览，只是按钮点了没反应——这是刻意的降级，不报错。
+    let WORKSPACE = null
+
+    /**
+     * 数字的标准写法：null/undefined/NaN 一律「不可获得」。
+     * 为什么不写 0：0 是一个事实（记录了 0 次），null 是「日志里没有这个字段」，
+     * 两者在验收里含义不同，混用会把「不可观察」说成「没发生」。
+     */
+    function fmt(value, fallback = '不可获得') {
+      if (value === null || value === undefined) return fallback
+      if (typeof value === 'number') return Number.isFinite(value) ? String(value) : fallback
+      return String(value)
+    }
+
+    function fmtTime(epoch) {
+      if (typeof epoch !== 'number' || !Number.isFinite(epoch)) return '不可获得'
+      try {
+        return new Date(epoch).toLocaleString()
+      } catch {
+        return '不可获得'
+      }
+    }
+
+    /**
+     * 比率一律显示成「分子 ÷ 分母 = 百分比」，而不是光秃秃一个百分数。
+     * 触发率的分母有两种（目录曝光 vs 全部技能），不把分子分母写出来，
+     * 读的人没法判断这个数到底在比什么。
+     */
+    function rateText(rate) {
+      if (!rate || typeof rate.value !== 'number' || !Number.isFinite(rate.value)) {
+        return rate ? `${rate.numerator ?? 0} ÷ ${rate.denominator ?? 0}` : '不可获得'
+      }
+      const pct = Math.round(rate.value * 1000) / 10
+      return `${rate.numerator} ÷ ${rate.denominator} = ${pct}%`
+    }
+
+    /**
+     * 同源请求封装。后端错误体固定是 `{error:{code,message}}`，这里把它
+     * 转成 Error 并保留 code/status，视图层只需要决定「整页报错还是局部提示」。
+     * 用 globalThis.fetch 而不是注入：浏览器环境里它一定存在，写死反而少一个依赖。
+     */
+    function api(path, init) {
+      const doFetch = globalThis.fetch
+      if (typeof doFetch !== 'function') return Promise.reject(new Error('fetch 不可用'))
+      return doFetch(API + path, init).then(response => response.json().then(body => {
+        if (!response.ok) {
+          const error = new Error(body && body.error ? body.error.message : `HTTP ${response.status}`)
+          error.code = body && body.error ? body.error.code : 'http_error'
+          error.status = response.status
+          throw error
+        }
+        return body
+      }))
+    }
+
+    /**
+     * 把 `#/a/b?x=1` 拆成 `{name, ...段, params}`。为什么用 hash 而不是
+     * 宿主路由：插件页面挂在 `main` 槽里，刷新不能丢当前层级，hash 是唯一
+     * 不需要改宿主 URL 方案就能深链的写法。非法路径一律回退到总览。
+     *
+     * 路由文法（与宿主 API 一一对应）：
+     *   #/overview | #/skills | #/sessions
+     *   #/skill/<encodeURIComponent(name)>
+     *   #/session/<id>
+     *   #/instance/<sessionId>/<instanceId>
+     */
+    function parseHash(hash) {
+      const raw = String(hash === null || hash === undefined ? '' : hash).replace(/^#/, '')
+      const cut = raw.indexOf('?')
+      const pathPart = cut >= 0 ? raw.slice(0, cut) : raw
+      const queryPart = cut >= 0 ? raw.slice(cut + 1) : ''
+      const params = {}
+      if (queryPart) {
+        for (const pair of new URLSearchParams(queryPart)) params[pair[0]] = pair[1]
+      }
+      const segs = pathPart.split('/').filter(Boolean)
+      const head = segs[0] || 'overview'
+      const dec = value => {
+        try {
+          return decodeURIComponent(value || '')
+        } catch {
+          return value || ''
+        }
+      }
+      if (head === 'skill') return { name: 'skill', skill: dec(segs[1]), params }
+      if (head === 'session') return { name: 'session', session: dec(segs[1]), params }
+      if (head === 'instance') {
+        return { name: 'instance', session: dec(segs[1]), instance: dec(segs[2]), params }
+      }
+      if (head === 'skills' || head === 'sessions' || head === 'overview') return { name: head, params }
+      return { name: 'overview', params }
+    }
+
+    function navigate(hash) {
+      if (globalThis.location) globalThis.location.hash = hash
+    }
+
+    function useRoute() {
+      const [route, setRoute] = useState(() => parseHash(globalThis.location && globalThis.location.hash))
+      useEffect(() => {
+        const target = globalThis
+        if (typeof target.addEventListener !== 'function') return undefined
+        const onChange = () => setRoute(parseHash(target.location && target.location.hash))
+        target.addEventListener('hashchange', onChange)
+        return () => target.removeEventListener('hashchange', onChange)
+      }, [])
+      return route
+    }
+
+    /**
+     * 视图取数的唯一入口。三个容易踩的点：
+     * 1. `deps` 变了才重新请求；不传就等价于只按 path 请求一次。
+     * 2. 请求回来时组件可能已经卸载，用 `live` 标记丢弃过期的 setState。
+     * 3. 重新请求时保留上一份 `data`，页面不会闪回空白（loading 与 data 同时存在）。
+     */
+    function useApi(path, deps) {
+      const [state, setState] = useState({ loading: true, data: null, error: null })
+      useEffect(() => {
+        let live = true
+        if (!path) {
+          setState({ loading: false, data: null, error: null })
+          return () => { live = false }
+        }
+        setState(previous => ({ loading: true, data: previous.data, error: null }))
+        api(path).then(data => {
+          if (live) setState({ loading: false, data, error: null })
+        }).catch(error => {
+          if (live) setState({ loading: false, data: null, error })
+        })
+        return () => { live = false }
+      }, deps || [path])
+      return state
+    }
+
+    // ---------- 基础组件 ----------
+    // 这一层只负责「长得一样」，不碰数据形状。视图里出现重复的卡片/表格/
+    // 空状态时，先看能不能落到这里，避免每个页面各写一套。
+
+    /** 证据档位小标签（直接记录 / 关联行为 / 推定 / 不可观察 / 估算）。 */
+    function Tier(props) {
+      const value = props.value || '直接记录'
+      return h('span', { className: 'dsi-tier', 'data-tier': value }, value)
+    }
+
+    function Badge(props) {
+      return h('span', { className: `dsi-badge dsi-badge--${props.kind || 'info'}` }, props.text)
+    }
+
+    function Card(props) {
+      // title 为空时整个 head 不渲染，卡片就退化成纯容器；extra 放右侧动作。
+      return h('section', { className: 'dsi-card' },
+        props.title ? h('header', { className: 'dsi-card__head' },
+          h('h3', { className: 'dsi-card__title' }, props.title),
+          props.extra || null) : null,
+        h('div', { className: 'dsi-card__body' }, props.children))
+    }
+
+    /** 一个数字 + 名称 + 可选解释。hint 用来放分母/口径，避免数字被误读。 */
+    function Kpi(props) {
+      return h('div', { className: 'dsi-kpi' },
+        h('div', { className: 'dsi-kpi__value' }, fmt(props.value)),
+        h('div', { className: 'dsi-kpi__label' }, props.label),
+        props.hint ? h('div', { className: 'dsi-kpi__hint' }, props.hint) : null)
+    }
+
+    function Loading() {
+      return h('div', { className: 'dsi-state' }, T('state.loading'))
+    }
+
+    function Empty(props) {
+      return h('div', { className: 'dsi-state' },
+        h('div', null, props.text || T('state.empty')),
+        props.action || null)
+    }
+
+    function Failed(props) {
+      return h('div', { className: 'dsi-state dsi-state--error' },
+        `${T('state.error')}：${props.error && props.error.message ? props.error.message : '未知原因'}`,
+        props.action || null)
+    }
+
+    /** 站内跳转。href 保留真实 hash，方便中键/新窗口打开；onClick 只是让单页
+     *  跳转不触发浏览器默认行为（宿主是 SPA，不应该整页刷新）。 */
+    function Link(props) {
+      return h('a', {
+        className: 'dsi-link',
+        href: `#/${props.to}`,
+        onClick: event => {
+          if (event && typeof event.preventDefault === 'function') event.preventDefault()
+          navigate(`/${props.to}`)
+        },
+      }, props.children)
+    }
+
+    /** 横条：value/max 画长度，label 放文字。max 缺省按 1 处理，避免除零。 */
+    function Bar(props) {
+      const value = Number.isFinite(props.value) ? props.value : 0
+      const max = Number.isFinite(props.max) && props.max > 0 ? props.max : 1
+      const pct = Math.max(0, Math.min(100, (value / max) * 100))
+      return h('div', { className: 'dsi-bar' },
+        h('div', { className: 'dsi-bar__fill', style: { width: `${pct}%` } }),
+        h('span', { className: 'dsi-bar__label' }, props.label))
+    }
+
+    /**
+     * 极简表格。columns = [{key, title, render?}]，render 返回 React 节点；
+     * 没有 render 就对 row[key] 走 fmt（null → 不可获得）。
+     */
+    function Table(props) {
+      return h('table', { className: 'dsi-table' },
+        h('thead', null, h('tr', null, props.columns.map(column => h('th', { key: column.key }, column.title)))),
+        h('tbody', null, props.rows.map((row, index) => h('tr', { key: row.key || index },
+          props.columns.map(column => h('td', { key: column.key }, column.render ? column.render(row) : fmt(row[column.key])))))))
+    }
+
+    function List(props) {
+      if (!props.items || props.items.length === 0) return props.empty || null
+      return h('ul', { className: 'dsi-list' }, props.items.map((item, index) => h('li', { key: index }, item)))
+    }
+
+    // ---------- 总览 ----------
+    // 对应 GET /overview。后端返回：
+    //   kpis   11 个数字（会话/技能/加载/显式调用/失败/重复/目录消息/重复发布/
+    //          目录字符/触发率/失败率；比率是 {numerator, denominator, value}）
+    //   labels 每个比率的分子分母含义（分母不同，必须跟着数字一起显示）
+    //   trend  按周 {week, sessions, loads}
+    //   topSkills / untriggered / phases / taskTypes / projects
+    //   summary 一段模板句（不是模型写的）
+    // 前端不再重算，只把 null 显示成「不可获得」。
+    function OverviewView(props) {
+      const state = useApi('/overview')
+      if (state.loading && !state.data) return h(Loading)
+      if (state.error) return h(Failed, { error: state.error, action: h('button', { className: 'dsi-btn', onClick: props.onRefresh }, T('action.reload')) })
+      const data = state.data
+      if (!data) return h(Empty)
+      const kpis = data.kpis || {}
+      const maxTrend = Math.max(1, ...(data.trend || []).map(row => row.loads))
+      return h('div', { className: 'dsi-view' },
+        h('p', { className: 'dsi-summary' }, data.summary || ''),
+        // 第一眼只放四个能直接回答「技能到底有没有被用上」的数：
+        // 有多少会话碰过技能、有多少技能真的被加载、加载了几次、目录里的名字
+        // 有多大比例变成了真加载。其余数字（用户显式调用、失败、重复、目录
+        // 重发、目录字符、失败率）放在下面的「更多数字」里——它们多是 0，
+        // 一屏铺 11 个格子只会让真正该看的那四个被稀释掉。
+        h('div', { className: 'dsi-kpis' },
+          h(Kpi, { label: T('label.sessions'), value: kpis.sessionsWithSkillActivity, hint: data.labels ? data.labels.sessions : null }),
+          h(Kpi, { label: T('label.skills'), value: kpis.skills }),
+          h(Kpi, { label: T('label.loads'), value: kpis.loads }),
+          h(Kpi, { label: T('label.triggerRate'), value: rateText(kpis.triggerRate), hint: data.labels ? data.labels.triggerRate : null })),
+        h('details', { className: 'dsi-more' },
+          h('summary', null, '更多数字'),
+          h('div', { className: 'dsi-kpis' },
+            h(Kpi, { label: T('label.userLoads'), value: kpis.userLoads }),
+            h(Kpi, { label: T('label.failures'), value: kpis.failures }),
+            h(Kpi, { label: T('label.duplicates'), value: kpis.duplicates }),
+            h(Kpi, { label: T('label.catalogMessages'), value: kpis.catalogMessages }),
+            h(Kpi, { label: T('label.republish'), value: kpis.republish }),
+            h(Kpi, { label: T('label.catalogChars'), value: kpis.catalogChars }),
+            h(Kpi, { label: T('label.failureRate'), value: rateText(kpis.failureRate), hint: data.labels ? data.labels.failureRate : null }))),
+        (data.trend && data.trend.length > 0)
+          ? h(Card, { title: T('label.trend') },
+            data.trend.map(row => h(Bar, { key: row.week, label: `${row.week} · ${row.sessions} 会话 · ${row.loads} 加载`, value: row.loads, max: maxTrend })))
+          : null,
+        h('div', { className: 'dsi-grid' },
+          h(Card, { title: T('label.topSkills') },
+            (data.topSkills && data.topSkills.length > 0)
+              ? h(Table, {
+                columns: [
+                  { key: 'name', title: '技能', render: row => h(Link, { to: `skill/${encodeURIComponent(row.name)}` }, row.name) },
+                  { key: 'loads', title: T('label.loads') },
+                  { key: 'exposures', title: T('label.exposures') },
+                  { key: 'sessions', title: T('label.triggeredSessions') },
+                  { key: 'triggerRate', title: T('label.triggerRate'), render: row => rateText(row.triggerRate) },
+                ],
+                rows: data.topSkills,
+              })
+              : h(Empty, { text: T('state.emptyFilter') })),
+          h(Card, { title: T('label.untriggered') },
+            (data.untriggered && data.untriggered.length > 0)
+              ? h(List, {
+                items: data.untriggered.map(row => h('span', null,
+                  h(Link, { to: `skill/${encodeURIComponent(row.name)}` }, row.name),
+                  ` · ${row.exposures} 个会话曝光`)),
+              })
+              : h(Empty, { text: T('state.emptyFilter') }))),
+        // 分类是推出来的，不是日志里的字段；而且本机 59% 的会话落在「不确定」
+        // 或「代码审查」。所以这两张卡默认收起：先让用户知道它们存在且不可靠，
+        // 想看再展开，而不是把不可靠的分布当成结论摆在第一屏。
+        (data.classification && data.classification.totalSessions > 0)
+          ? h('details', { className: 'dsi-more' },
+            h('summary', null,
+              `${T('label.phases')} / ${T('label.taskTypes')}（推定，默认收起）`
+              + `　${data.classification.totalSessions} 个会话中 ${data.classification.lowConfidenceSessions} 个置信度为低`),
+            h('p', { className: 'dsi-muted' }, data.classification.note),
+            h('div', { className: 'dsi-grid' },
+              h(Card, { title: T('label.phases'), extra: h(Tier, { value: '推定' }) },
+                (data.phases || []).length > 0
+                  ? h(List, { items: (data.phases || []).map(row => `${row.label} · ${row.count}`) })
+                  : h(Empty, { text: T('state.emptyFilter') })),
+              h(Card, { title: T('label.taskTypes'), extra: h(Tier, { value: '推定' }) },
+                (data.taskTypes || []).length > 0
+                  ? h(List, { items: (data.taskTypes || []).map(row => `${row.label} · ${row.count}`) })
+                  : h(Empty, { text: T('state.emptyFilter') }))))
+          : null,
+        h('div', { className: 'dsi-row' },
+          h(Link, { to: 'skills' }, '全部技能 →'),
+          h(Link, { to: 'sessions' }, '全部会话 →')))
+    }
+
+    // ---------- 技能列表 ----------
+    // GET /skills?sort=…。筛选在当前页本地做（数据量是「技能数」，几十到几百），
+    // 排序走后端，因为排序键（failures/triggerRate）是后端聚合出来的。
+    function SkillsView() {
+      const [query, setQuery] = useState('')
+      const [sort, setSort] = useState('loads')
+      // 默认只看「真的被加载过」的技能：88 行里只有 14 行有加载记录，
+      // 其余 70 行除了名字和描述什么都没有，一屏铺开只会淹掉有用的那几行。
+      const [touchedOnly, setTouchedOnly] = useState(true)
+      const state = useApi(`/skills?sort=${encodeURIComponent(sort)}`, [sort])
+      if (state.loading && !state.data) return h(Loading)
+      if (state.error) return h(Failed, { error: state.error })
+      const all = (state.data && state.data.rows) || []
+      const touchedCount = all.filter(row => row.sessions > 0).length
+      const rows = all.filter(row => {
+        if (touchedOnly && !(row.sessions > 0)) return false
+        if (!query) return true
+        const needle = query.toLowerCase()
+        return String(row.name).toLowerCase().includes(needle)
+          || String(row.description || '').toLowerCase().includes(needle)
+      })
+      return h('div', { className: 'dsi-view' },
+        h('div', { className: 'dsi-toolbar' },
+          h('input', {
+            className: 'dsi-input',
+            placeholder: T('action.search'),
+            value: query,
+            onChange: event => setQuery(event.target.value),
+          }),
+          h('select', { className: 'dsi-input', value: sort, onChange: event => setSort(event.target.value) },
+            h('option', { value: 'loads' }, T('label.loads')),
+            h('option', { value: 'sessions' }, T('label.triggeredSessions')),
+            h('option', { value: 'exposures' }, T('label.exposures')),
+            h('option', { value: 'failures' }, T('label.failures')),
+            h('option', { value: 'name' }, '名称')),
+          h('label', { className: 'dsi-muted' },
+            h('input', { type: 'checkbox', checked: touchedOnly, onChange: event => setTouchedOnly(event.target.checked) }),
+            ` 只看加载过的（${touchedCount} / ${all.length}）`)),
+        rows.length === 0
+          ? h(Empty, { text: T('state.emptyFilter') })
+          : h(Table, {
+            columns: [
+              { key: 'name', title: '技能', render: row => h(Link, { to: `skill/${encodeURIComponent(row.name)}` }, row.name) },
+              {
+                key: 'source',
+                title: '来源',
+                // 来源有三种来路：采集行抄的、注册表查的、从路径前缀推的。
+                // 推出来的必须标「推定」，否则读者会把它当成日志里的字段。
+                render: row => {
+                  if (!row.source) return '未加载过，来源未记录'
+                  return row.sourceTier === '推定'
+                    ? h('span', null, row.source, ' ', h(Tier, { value: '推定' }))
+                    : row.source
+                },
+              },
+              { key: 'exposures', title: T('label.exposures') },
+              { key: 'sessions', title: T('label.triggeredSessions') },
+              { key: 'loads', title: T('label.loads') },
+              { key: 'failures', title: T('label.failures') },
+              { key: 'duplicates', title: T('label.duplicates') },
+              { key: 'triggerRate', title: T('label.triggerRate'), render: row => rateText(row.triggerRate) },
+            ],
+            rows,
+          }))
+    }
+
+    // ---------- 单技能 ----------
+    // GET /skill?name=…。row 是 manifest 里的技能行：exposures（曝光会话数）、
+    // sessions（触发会话数）、loads/userLoads/failures/duplicates、chars/sessions
+    // 的均值、tokensAvg（估算）、source（可能为 null → 显示「不可观察」）。
+    // instances 最多 200 条（后端截断），每条的 load.ok/chars/trigger.kind 用来
+    // 画状态；evidence 是 3 条摘要句 + 各自档位，回答「这个数是怎么来的」。
+    function SkillView(props) {
+      const name = props.route.skill
+      const state = useApi(`/skill?name=${encodeURIComponent(name)}`, [name])
+      if (state.loading && !state.data) return h(Loading)
+      if (state.error) return h(Failed, { error: state.error })
+      const data = state.data
+      if (!data) return h(Empty)
+      const row = data.row || {}
+      return h('div', { className: 'dsi-view' },
+        h('div', { className: 'dsi-head' },
+          h('h2', null, row.name),
+          h(Tier, { value: row.tier })),
+        row.description ? h('p', { className: 'dsi-muted' }, row.description) : null,
+        h('p', { className: 'dsi-summary' }, data.summary || ''),
+        h('div', { className: 'dsi-kpis' },
+          h(Kpi, { label: T('label.exposures'), value: row.exposures }),
+          h(Kpi, { label: T('label.triggeredSessions'), value: row.sessions }),
+          h(Kpi, { label: T('label.loads'), value: row.loads }),
+          h(Kpi, { label: T('label.failures'), value: row.failures }),
+          h(Kpi, { label: T('label.triggerRate'), value: rateText(row.triggerRate) }),
+          h(Kpi, { label: '注入字符均值', value: fmt(row.charsAvg) }),
+          h(Kpi, { label: '注入 token 均值（估算）', value: fmt(row.tokensAvg) }),
+          h(Kpi, { label: '来源', value: fmt(row.source, '不可观察') })),
+        h(Card, { title: T('label.instances') },
+          (data.instances && data.instances.length > 0)
+            ? h(Table, {
+              columns: [
+                { key: 'sessionTitle', title: '会话', render: item => h(Link, { to: `instance/${encodeURIComponent(item.session)}/${encodeURIComponent(item.id)}` }, item.sessionTitle || item.session) },
+                { key: 'id', title: '实例' },
+                { key: 'kind', title: '触发方式', render: item => (item.trigger && item.trigger.kind === 'user' ? T('badge.user') : '模型调用') },
+                { key: 'chars', title: '字符', render: item => fmt(item.load && item.load.chars) },
+                { key: 'ok', title: '结果', render: item => (item.load && item.load.ok === false ? h(Badge, { kind: 'error', text: T('badge.failure') }) : (item.load && item.load.ok === true ? '成功' : '未完成')) },
+              ],
+              rows: data.instances,
+            })
+            : h(Empty, { text: T('state.emptyFilter') })),
+        h('div', { className: 'dsi-grid' },
+          h(Card, { title: T('label.coParticipants') },
+            h(List, { items: (data.coParticipants || []).map(item => `${item.name} · ${item.sessions} 个会话`) })),
+          h(Card, { title: T('label.trend') },
+            h(List, { items: (data.trend || []).map(item => `${item.week} · ${item.loads} 加载 · ${item.failures} 失败`) }))),
+        h(Card, { title: T('label.tier') },
+          h(List, { items: (data.evidence || []).map(item => h('span', null, h(Tier, { value: item.tier }), ` ${item.text}`)) })),
+        h(Link, { to: 'skills' }, `← ${T('action.back')}`))
+    }
+
+    // ---------- 会话列表 ----------
+    // GET /sessions。row 里 title 是会话标题（可能由会话内首条需求兜底），
+    // catalog.versions 是目录版本数（等于该会话收到过几次完整目录），
+    // taskType 是推定值，所以要带 confidence；origin 为 subagent 时打标。
+    function SessionsView() {
+      const [query, setQuery] = useState('')
+      // 默认只看「和技能有关」的会话：243 个会话里只有 23 个加载过技能，
+      // 其余整行的技能列都是空的——那不是「没加载」，是「这次会话没碰技能」。
+      const [withSkillsOnly, setWithSkillsOnly] = useState(true)
+      const state = useApi('/sessions')
+      if (state.loading && !state.data) return h(Loading)
+      if (state.error) return h(Failed, { error: state.error })
+      const all = (state.data && state.data.rows) || []
+      const withSkillsCount = all.filter(row => (row.loads || 0) + (row.userLoads || 0) > 0).length
+      const rows = all.filter(row => {
+        if (withSkillsOnly && (row.loads || 0) + (row.userLoads || 0) === 0) return false
+        if (!query) return true
+        const needle = query.toLowerCase()
+        return String(row.title || '').toLowerCase().includes(needle)
+          || String(row.project || '').toLowerCase().includes(needle)
+          || String(row.id).toLowerCase().includes(needle)
+      })
+      return h('div', { className: 'dsi-view' },
+        h('div', { className: 'dsi-toolbar' },
+          h('input', {
+            className: 'dsi-input',
+            placeholder: '按标题 / 项目 / 会话 id 筛选',
+            value: query,
+            onChange: event => setQuery(event.target.value),
+          }),
+          h('label', { className: 'dsi-muted' },
+            h('input', { type: 'checkbox', checked: withSkillsOnly, onChange: event => setWithSkillsOnly(event.target.checked) }),
+            ` 只看加载过技能的（${withSkillsCount} / ${all.length}）`)),
+        rows.length === 0
+          ? h(Empty, { text: T('state.emptyFilter') })
+          : h(Table, {
+            columns: [
+              { key: 'title', title: '会话', render: row => h(Link, { to: `session/${encodeURIComponent(row.id)}` }, row.title || row.id) },
+              { key: 'project', title: T('label.project') },
+              { key: 'turns', title: '轮次' },
+              { key: 'loads', title: T('label.loads') },
+              { key: 'failures', title: T('label.failures') },
+              { key: 'versions', title: T('label.catalogMessages'), render: row => fmt(row.catalog && row.catalog.versions) },
+              { key: 'taskType', title: T('label.taskTypes'), render: row => (row.taskType ? `${row.taskType.label}（${row.taskType.confidence}）` : '不可观察') },
+              { key: 'origin', title: '来源', render: row => (row.origin === 'subagent' ? h(Badge, { kind: 'info', text: T('badge.subagent') }) : '主会话') },
+            ],
+            rows,
+          }))
+    }
+
+    // ---------- 单会话 ----------
+    // GET /session?id=…。record 是落盘的会话记录（sessions/<id>.json 的瘦身版）：
+    //   counts{turns,catalogs,modelLoads,userLoads,failures} 是直接计数；
+    //   instances 每次使用一条；timeline 是目录/调用/结果/压缩/产物的合并序列；
+    //   blanks 是「连续多轮没有技能活动」的区间，只给轮次和 seq。
+    // sentences.session 是模板句，不是模型生成。
+    function SessionView(props) {
+      const id = props.route.session
+      const state = useApi(`/session?id=${encodeURIComponent(id)}`, [id])
+      if (state.loading && !state.data) return h(Loading)
+      if (state.error) return h(Failed, { error: state.error })
+      const data = state.data
+      if (!data) return h(Empty)
+      const record = data.record || {}
+      const summary = data.summary || {}
+      return h('div', { className: 'dsi-view' },
+        h('div', { className: 'dsi-head' },
+          h('h2', null, summary.title || record.session?.title || id),
+          record.origin === 'subagent' ? h(Badge, { kind: 'info', text: T('badge.subagent') }) : null),
+        h('p', { className: 'dsi-muted' }, `${record.session?.cwd || '未命名项目'} · ${fmtTime(record.session?.createdAt)}`),
+        data.notice ? h('p', { className: 'dsi-notice' }, data.notice) : null,
+        h('p', { className: 'dsi-summary' }, data.sentences?.session || ''),
+        h('div', { className: 'dsi-kpis' },
+          h(Kpi, { label: '轮次', value: record.counts?.turns }),
+          h(Kpi, { label: T('label.loads'), value: record.counts?.modelLoads }),
+          h(Kpi, { label: T('label.userLoads'), value: record.counts?.userLoads }),
+          h(Kpi, { label: T('label.failures'), value: record.counts?.failures }),
+          h(Kpi, { label: T('label.catalogMessages'), value: record.counts?.catalogs }),
+          h(Kpi, { label: T('label.duplicates'), value: (record.instances || []).filter(item => item && item.repeat === true).length })),
+        h(Card, { title: T('label.instances') },
+          (record.instances && record.instances.length > 0)
+            ? h('ul', { className: 'dsi-list' }, record.instances.map(instance => h('li', { key: instance.id },
+              h(Link, { to: `instance/${encodeURIComponent(id)}/${encodeURIComponent(instance.id)}` }, `${instance.skill} · ${instance.id}`),
+              ' ',
+              (instance.notes || []).map((note, index) => h(Badge, { key: index, kind: 'warn', text: note })),
+              instance.load?.ok === false ? h(Badge, { kind: 'error', text: T('badge.failure') }) : null,
+              instance.repeat ? h(Badge, { kind: 'warn', text: T('badge.duplicate') }) : null)))
+            : h(Empty, { text: T('state.emptyFilter') })),
+        h(Card, { title: T('label.timeline') },
+          h('ol', { className: 'dsi-timeline' }, (record.timeline || []).slice(-200).map(entry => h('li', { key: entry.seq },
+            h('span', { className: 'dsi-timeline__seq' }, `#${fmt(entry.seq)}`),
+            h('span', { className: 'dsi-timeline__type' }, entry.type),
+            h('span', { className: 'dsi-timeline__label' }, entry.label || ''))))),
+        (record.blanks && record.blanks.length > 0)
+          ? h(Card, { title: T('label.blanks') }, h(List, { items: record.blanks.map(blank => `第 ${fmt(blank.fromTurn)}–${fmt(blank.toTurn)} 轮 · #${fmt(blank.fromSeq)} → #${fmt(blank.toSeq)}`) }))
+          : null,
+        h('div', { className: 'dsi-row' },
+          h('button', { className: 'dsi-btn', onClick: () => props.onOpenSession(id) }, T('action.openSession')),
+          h('a', { className: 'dsi-btn', href: `${API}/export?session=${encodeURIComponent(id)}`, download: 'dsh-skill-insight-session.json' }, T('action.export'))),
+        h(Link, { to: 'sessions' }, `← ${T('action.back')}`))
+    }
+
+    // ---------- 单实例 ----------
+    // GET /instance?session=&id=…。sections 固定五段（触发 / 加载 / 当时 /
+    // 后续 / 证据链）。
+    //
+    // 证据档位是**逐行**的，不是每段一个：同一段里「结果事件 #12」是直接记录，
+    // 而「来源 user-dsh」是从路径前缀推的，只能算推定。段标题右侧那个档位是
+    // 这一段的总体说明，真正的判据在每一行右边。
+    //
+    // `data.notice` 非空时（历史会话，插件安装之前）页面顶部要挂一条说明：
+    // 有些格子不是「没有」，是「当时没人记」。
+    function InstanceView(props) {
+      const sessionId = props.route.session
+      const instanceId = props.route.instance
+      const state = useApi(`/instance?session=${encodeURIComponent(sessionId)}&id=${encodeURIComponent(instanceId)}`, [sessionId, instanceId])
+      if (state.loading && !state.data) return h(Loading)
+      if (state.error) return h(Failed, { error: state.error })
+      const data = state.data
+      if (!data) return h(Empty)
+      return h('div', { className: 'dsi-view' },
+        h('h2', null, `${data.instance?.skill} · ${instanceId}`),
+        h('p', { className: 'dsi-muted' }, data.session?.title || sessionId),
+        data.notice ? h('p', { className: 'dsi-notice' }, data.notice) : null,
+        h(List, { items: data.sentences || [] }),
+        (data.sections || []).map(section => h(Card, {
+          key: section.key,
+          title: section.title,
+          extra: h(Tier, { value: section.tier }),
+        }, h(Table, {
+          columns: [
+            { key: 'key', title: '项' },
+            { key: 'value', title: '值', render: row => fmt(row.value) },
+            { key: 'tier', title: '证据', render: row => (row.tier ? h(Tier, { value: row.tier }) : null) },
+          ],
+          rows: section.rows || [],
+        }))),
+        (data.evidence || []).length > 0
+          ? h(Card, { title: '这一页的数字怎么来的' },
+            h(List, { items: (data.evidence || []).map(item => `【${item.tier}】${item.text}`) }))
+          : null,
+        h('div', { className: 'dsi-row' },
+          h('button', { className: 'dsi-btn', onClick: () => props.onOpenSession(sessionId) }, T('action.openSession')),
+          h(Link, { to: `session/${encodeURIComponent(sessionId)}` }, `← ${T('action.back')}`)))
+    }
+
+    // ---------- 设置抽屉 ----------
+    // 只读展示 /status 里的配置快照：capture（旁路采集开关 + 已写行数）、
+    // ai（开关 + 是否接通模型，恒为未接通）、index（状态 + 已索引会话数）。
+    // 改配置不在页面里做——配置属于插件条目，改完要重启宿主，页面里做会
+    // 产生「看起来保存了、其实没生效」的假象。
+    function Settings(props) {
+      const status = props.status || {}
+      const capture = status.capture || {}
+      const ai = status.ai || {}
+      const index = status.index || {}
+      return h('div', { className: 'dsi-settings' },
+        h('div', { className: 'dsi-settings__row' },
+          h('span', null, T('settings.capture')),
+          h('span', null, capture.enabled ? T('settings.on') : T('settings.off')),
+          h('span', { className: 'dsi-muted' }, `已写 ${fmt(capture.lines)} 行 / ${fmt(capture.sessions)} 个会话`)),
+        h('div', { className: 'dsi-settings__row' },
+          h('span', null, T('settings.ai')),
+          h('span', null, ai.enabled ? T('settings.on') : T('settings.off')),
+          h('span', { className: 'dsi-muted' }, `模型接线：${ai.modelWired ? '已接通' : '未接通'}`)),
+        h('div', { className: 'dsi-settings__row' },
+          h('span', null, '索引状态'),
+          h('span', null, index.state || '不可获得'),
+          h('span', { className: 'dsi-muted' }, `已索引 ${fmt(index.indexed)} 个会话`)),
+        h('p', { className: 'dsi-muted' }, T('settings.note')))
+    }
+
+    // ---------- 主视图 ----------
+    // 外壳负责四件事：
+    // 1. 监听 hashchange，把当前路由传给对应视图；
+    // 2. 每次切路由刷新 /status（索引是否就绪、采集开关）；
+    // 3. 「刷新索引」= POST /refresh 拿 jobId，然后每 2 秒查一次 /job，
+    //    直到 state 不是 running（进度条显示 done/total）；
+    // 4. 「在原会话中打开」：优先用宿主的 uiWorkspace.openSession，
+    //    没有这个服务时退到全局钩子；两者都没有就静默不动作。
+    function MainView() {
+      const route = useRoute()
+      const [status, setStatus] = useState(null)
+      const [job, setJob] = useState(null)
+      const [showSettings, setShowSettings] = useState(false)
+
+      const loadStatus = useCallback(() => {
+        api('/status').then(setStatus).catch(() => setStatus(null))
+      }, [])
+
+      useEffect(() => { loadStatus() }, [loadStatus, route.name])
+
+      useEffect(() => {
+        // 轮询而不是 SSE：刷新是一个「最多几秒」的短作业，2 秒一问足够，
+        // 也省掉一条长连接的生命周期管理；job 结束后再拉一次 status。
+        if (!job || job.state !== 'running') return undefined
+        const timer = setTimeout(() => {
+          api(`/job?id=${encodeURIComponent(job.jobId)}`).then(next => {
+            setJob(next)
+            if (next.state !== 'running') {
+              loadStatus()
+              navigate(globalThis.location ? globalThis.location.hash || '/overview' : '/overview')
+            }
+          }).catch(() => setJob(null))
+        }, 2000)
+        return () => clearTimeout(timer)
+      }, [job, loadStatus])
+
+      const openSession = useCallback(id => {
+        const workspace = WORKSPACE
+        if (workspace && typeof workspace.openSession === 'function') {
+          workspace.openSession(id)
+          return
+        }
+        if (globalThis.dshSkillInsightOpenSession) globalThis.dshSkillInsightOpenSession(id)
+      }, [])
+
+      const refresh = useCallback(() => {
+        api('/refresh', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ mode: 'incremental' }),
+        }).then(result => setJob({ jobId: result.jobId, state: result.state || 'running' }))
+          .catch(error => setStatus(previous => ({ ...(previous || {}), refreshError: error.message })))
+      }, [])
+
+      const current = route.name
+      return h('div', { className: 'dsi-root' },
+        h('header', { className: 'dsi-header' },
+          h('div', null,
+            h('h1', { className: 'dsi-header__title' }, T('app.title')),
+            h('p', { className: 'dsi-header__sub' }, T('app.subtitle'))),
+          h('div', { className: 'dsi-header__actions' },
+            h('button', { className: 'dsi-btn', onClick: refresh, disabled: Boolean(job && job.state === 'running') },
+              job && job.state === 'running' ? `${T('state.indexing')} ${fmt(job.done)}/${fmt(job.total)}` : T('action.refresh')),
+            h('button', { className: 'dsi-btn', onClick: () => setShowSettings(value => !value) }, T('action.settings')))),
+        h('nav', { className: 'dsi-nav' },
+          ['overview', 'skills', 'sessions'].map(key => h('a', {
+            key,
+            className: `dsi-nav__item${current === key || (key === 'skills' && current === 'skill') || (key === 'sessions' && current === 'session') || (key === 'sessions' && current === 'instance') ? ' dsi-nav__item--active' : ''}`,
+            href: `#/${key}`,
+            onClick: event => { if (event && event.preventDefault) event.preventDefault(); navigate(`/${key}`) },
+          }, key === 'overview' ? '总览' : key === 'skills' ? '技能' : '会话'))),
+        showSettings ? h(Settings, { status }) : null,
+        job && job.state === 'running' ? h('div', { className: 'dsi-progress' }, `${T('state.indexing')} ${fmt(job.done)}/${fmt(job.total)}`) : null,
+        h('main', { className: 'dsi-main' },
+          current === 'overview' ? h(OverviewView, { onRefresh: refresh }) : null,
+          current === 'skills' ? h(SkillsView) : null,
+          current === 'skill' ? h(SkillView, { route }) : null,
+          current === 'sessions' ? h(SessionsView) : null,
+          current === 'session' ? h(SessionView, { route, onOpenSession: openSession }) : null,
+          current === 'instance' ? h(InstanceView, { route, onOpenSession: openSession }) : null))
+    }
+
+    /** 侧栏图标：四面递增的竖条，示意「统计/层级」。颜色继承 currentColor，
+     *  所以选中态由宿主配色自动带出来。size 由槽位传入（默认 18）。 */
+    function SidebarIcon(props) {
+      const size = props && Number.isFinite(props.size) ? props.size : 18
+      return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true' },
+        h('path', { d: 'M4 19V5', stroke: 'currentColor', strokeWidth: '1.8', strokeLinecap: 'round' }),
+        h('path', { d: 'M9 19V11', stroke: 'currentColor', strokeWidth: '1.8', strokeLinecap: 'round' }),
+        h('path', { d: 'M14 19V8', stroke: 'currentColor', strokeWidth: '1.8', strokeLinecap: 'round' }),
+        h('path', { d: 'M19 19v-5', stroke: 'currentColor', strokeWidth: '1.8', strokeLinecap: 'round' }))
+    }
+
+    /**
+     * 全部样式都在这一段字符串里。约束：
+     * • 只用 `--dsw-alias-*` 主题变量，浅色/深色由宿主切换，本文件不写死颜色；
+     * • 类名统一 `dsi-` 前缀，避免和宿主或其他插件撞车；
+     * • 不引外部字体/图标，侧栏图标用内联 SVG。
+     */
+    const CSS = `
+.dsi-root { display: flex; flex-direction: column; gap: 12px; padding: 16px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); height: 100%; overflow: auto; font-size: 13px; }
+.dsi-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.dsi-header__title { margin: 0; font-size: 16px; font-weight: 600; }
+.dsi-header__sub { margin: 4px 0 0; color: var(--dsw-alias-label-tertiary); }
+.dsi-header__actions { display: flex; gap: 8px; }
+.dsi-btn { border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); border-radius: 6px; padding: 5px 10px; cursor: pointer; text-decoration: none; font-size: 12px; }
+.dsi-btn:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsi-btn[disabled] { opacity: 0.6; cursor: default; }
+.dsi-nav { display: flex; gap: 6px; }
+.dsi-nav__item { padding: 4px 10px; border-radius: 999px; color: var(--dsw-alias-label-secondary); text-decoration: none; border: 1px solid transparent; }
+.dsi-nav__item--active { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l2); }
+.dsi-main { display: flex; flex-direction: column; gap: 12px; }
+.dsi-view { display: flex; flex-direction: column; gap: 12px; }
+.dsi-summary { margin: 0; padding: 10px 12px; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; }
+.dsi-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.dsi-more { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 8px 12px; background: var(--dsw-alias-bg-layer-1); }
+.dsi-more > summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
+.dsi-more > .dsi-kpis { margin-top: 8px; }
+.dsi-kpi { padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); }
+.dsi-kpi__value { font-size: 16px; font-weight: 600; }
+.dsi-kpi__label { color: var(--dsw-alias-label-secondary); margin-top: 2px; }
+.dsi-kpi__hint { color: var(--dsw-alias-label-tertiary); margin-top: 4px; font-size: 11px; }
+.dsi-card { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); }
+.dsi-card__head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.dsi-card__title { margin: 0; font-size: 13px; font-weight: 600; }
+.dsi-card__body { padding: 10px 12px; }
+.dsi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.dsi-table { width: 100%; border-collapse: collapse; }
+.dsi-table th { text-align: left; color: var(--dsw-alias-label-tertiary); font-weight: 500; padding: 4px 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.dsi-table td { padding: 4px 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.dsi-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.dsi-timeline { margin: 0; padding-left: 18px; max-height: 320px; overflow: auto; }
+.dsi-timeline__seq { color: var(--dsw-alias-label-tertiary); margin-right: 6px; }
+.dsi-timeline__type { margin-right: 6px; }
+.dsi-timeline__label { color: var(--dsw-alias-label-secondary); }
+.dsi-tier { border: 1px solid var(--dsw-alias-border-l3); border-radius: 999px; padding: 1px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.dsi-badge { border-radius: 999px; padding: 1px 8px; font-size: 11px; border: 1px solid var(--dsw-alias-border-l3); }
+.dsi-badge--error { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
+.dsi-badge--warn { color: var(--dsw-alias-state-warn-primary); border-color: var(--dsw-alias-state-warn-primary); }
+.dsi-badge--info { color: var(--dsw-alias-label-secondary); }
+.dsi-bar { position: relative; height: 18px; background: var(--dsw-alias-bg-layer-2); border-radius: 4px; margin-bottom: 4px; overflow: hidden; }
+.dsi-bar__fill { position: absolute; inset: 0 auto 0 0; background: var(--dsw-alias-brand-primary); opacity: 0.25; }
+.dsi-bar__label { position: relative; padding-left: 6px; line-height: 18px; }
+.dsi-state { padding: 16px; border: 1px dashed var(--dsw-alias-border-l3); border-radius: 8px; color: var(--dsw-alias-label-secondary); }
+.dsi-state--error { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
+.dsi-toolbar { display: flex; gap: 8px; }
+.dsi-input { flex: 1; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.dsi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dsi-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dsi-muted { color: var(--dsw-alias-label-tertiary); margin: 0; }
+/* 「当时未安装插件」的提示条。用 warn 色：空格子容易被读成「没有发生」。 */
+.dsi-notice { margin: 0; padding: 6px 10px; border-radius: 6px; border-left: 3px solid var(--dsw-alias-state-warn-primary); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
+.dsi-link { color: var(--dsw-alias-brand-primary); text-decoration: none; }
+.dsi-progress { padding: 6px 10px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
+.dsi-settings { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 10px 12px; background: var(--dsw-alias-bg-layer-2); display: flex; flex-direction: column; gap: 6px; }
+.dsi-settings__row { display: flex; gap: 12px; align-items: baseline; }
+`
+
+    /**
+     * 插件入口。注册的东西都有对应的清理函数，顺序与注册相反（Cordis effect
+     * 的语义），所以页面卸载后：样式移除、两个槽位撤销、中央面板若正停在
+     * 本页则收回到默认面板（否则会留一张空白页）。
+     *
+     * 注意两个槽位的 key 契约：
+     *   main 槽的 key === 侧栏项的 id === 'dsh-skill-insight'，
+     *   宿主就是靠这个相等关系，在点击侧栏图标时选中这个 main 页。
+     */
+    function apply(ctx) {
+      T = ctx.locale.bind(NS)
+      WORKSPACE = typeof ctx.get === 'function' ? (ctx.get('uiWorkspace') || null) : null
+      ctx.effect(() => {
+        const disposeLocale = ctx.locale.register(NS, DICT)
+        return () => disposeLocale()
+      }, `${ID}: locale`)
+      ctx.effect(() => {
+        const target = globalThis.document
+        if (!target || typeof target.createElement !== 'function') return undefined
+        const style = target.createElement('style')
+        style.setAttribute('data-plugin', ID)
+        style.textContent = CSS
+        target.head.appendChild(style)
+        return () => style.remove()
+      }, `${ID}: styles`)
+      ctx.slots.inject('main', () => {
+        const disposeSlot = ctx.slots.register({ name: 'main', key: ID, locale: NS }, MainView)
+        return () => {
+          try {
+            disposeSlot?.()
+          } finally {
+            // 卸载时若中央面板正停在本插件页，收回到默认面板，避免留一张空白页。
+            try {
+              const layout = typeof ctx.get === 'function' ? ctx.get('layout') : null
+              const active = layout?.panelInfo?.getSnapshot?.()?.activePanelId
+              if (active === ID) layout.selectPanel(null)
+            } catch {
+              // 面板服务不在时不阻塞卸载。
+            }
+          }
+        }
+      })
+      ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+        name: 'sidebar.panellist',
+        id: ID,
+        order: 30,
+        label: () => T('nav.title'),
+        locale: NS,
+      }, SidebarIcon))
+    }
+
+    exports.apply = apply
+    exports.inject = inject
+    exports.__test__ = {
+      DICT, CSS, parseHash, MainView, SidebarIcon, Settings,
+      OverviewView, SkillsView, SkillView, SessionsView, SessionView, InstanceView,
+      rateText, fmt, api,
+    }
+    return module.exports
+  },
+})

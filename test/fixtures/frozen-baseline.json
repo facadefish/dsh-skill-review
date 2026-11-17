@@ -1,0 +1,26 @@
+{
+  "generatedAt": "2026-11-12T16:07:33.689Z",
+  "note": "scan-skills.mjs / scan-result.json / docs 冻结哈希",
+  "frozen": [
+    {
+      "path": "docs/superpowers/specs/2026-11-12-dsh-skill-insight-design.md",
+      "sha256": "b9468d6fd50c9837d748a3989d4e2c961f61f8cfe31ad09265e70fc83ba34a3c",
+      "bytes": 11847
+    },
+    {
+      "path": "docs/superpowers/specs/2026-11-12-dsh-skill-insight-implementation.md",
+      "sha256": "03fa9f20b9b71ecb8790dea2d03f5deefeb3c36cb20eb4362fc48c8b2b72181c",
+      "bytes": 30205
+    },
+    {
+      "path": "scan-result.json",
+      "sha256": "068b92fe473e0874c8e9461e28a1426fdb901edefd6101b7e16ea9e0b0002621",
+      "bytes": 65875
+    },
+    {
+      "path": "scan-skills.mjs",
+      "sha256": "12fe9fb7af3b9b5c8489fb3eb30bacf64cedb0703c819f77d3bebabfedd1df89",
+      "bytes": 9239
+    }
+  ]
+}
