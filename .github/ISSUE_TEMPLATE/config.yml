@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 先读文档
+    url: https://github.com/facadefish/dsh-skill-review/tree/main/docs
+    about: 架构、兼容性、隐私与鉴权边界都写在 docs/ 里。
+  - name: 安全相关问题
+    url: https://github.com/facadefish/dsh-skill-review/security/advisories/new
+    about: 涉及鉴权绕过或数据泄露时，请走私密报告，不要公开贴细节。

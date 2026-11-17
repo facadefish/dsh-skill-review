@@ -1,15 +1,36 @@
 {
-  "name": "dsh-skill-insight",
-  "version": "0.1.0",
+  "name": "dsh-skill-review",
+  "version": "0.2.0",
   "private": true,
-  "description": "Local, drill-down facts about DSH skill usage.",
+  "description": "Local, drill-down facts about DSH skill usage: overview → skill → session → instance.",
   "license": "MIT",
   "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./client": "./src/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": false,
+      "inject": []
+    }
+  },
   "engines": {
-    "node": ">=24"
+    "node": ">=24",
+    "dsh": ">=0.2.0-rc.2"
   },
   "scripts": {
-    "test": "node --test test/unit-*.test.mjs test/smoke-host.test.mjs test/client-mount.test.mjs test/guard-*.test.mjs test/e2e-corpus.test.mjs",
-    "test:ci": "node --test --test-concurrency=1 test/unit-*.test.mjs test/smoke-host.test.mjs test/client-mount.test.mjs test/guard-*.test.mjs test/e2e-corpus.test.mjs"
+    "test": "node --test tests/unit-*.test.mjs tests/smoke-host.test.mjs tests/client-mount.test.mjs tests/guard-*.test.mjs tests/e2e-corpus.test.mjs",
+    "test:ci": "node --test --test-concurrency=1 tests/unit-*.test.mjs tests/smoke-host.test.mjs tests/client-mount.test.mjs tests/guard-*.test.mjs tests/e2e-corpus.test.mjs"
   }
 }
