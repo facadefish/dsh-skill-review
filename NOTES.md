@@ -1,7 +1,7 @@
 # NOTES
-状态：v0.2.0 改名与单包重构已完成；评审站复验 #1/#2 后各提一个阻断，已修复并推新 head：#1 = 6bb2ac7（删掉 DELIVERY.md 里写回 PII 字面量的那行，§4 检索归零）、#2 = 440130b（同一修复，且「改了什么」按 head 实际文件重写，覆盖 AGENTS.md / NOTES.md）。P0-2/P0-3/P0-4 的 PR #3/#4/#5 仍在栈上；#3 因 base 分支新增修复提交已显示 CONFLICTING，属预期
-目标：把仓库推进到可公开的 v0.2.0：评审站合并 #1/#2 → 在合入后的 main 上重建 P0 栈 → 补齐公开前检查（隐私、截图、仓库元数据）→ 打 tag
-下次：等评审站合并 #1/#2；随后在新 main 上重建 P0 栈（关闭 #3–#5，按 P0-2/P0-3/P0-4 原内容新开 PR），重建时同步刷新本文件；P1 待逐条确认（README 截图、SECURITY/dependabot、tag 与 Release、/dev/rebuild 公开注册等）
+状态：v0.2.0 改名与单包重构已合入 main（#1 = squash b8ac4e5，分支已删）。#2 已按评审站步骤把 main 合并进 docs/review-checklist（c9c93da，普通推送，树与 440130b 完全一致），现 mergeable=MERGEABLE、CI 4 job success；#3 也已同步 base（ce075d2，树与 bd9cec7 完全一致），#4/#5 跟随，四个 PR 当前全部可合
+目标：把仓库推进到可公开的 v0.2.0：评审站合并 #2 → 合并 #3–#5 → 补齐公开前检查（隐私、截图、仓库元数据）→ 打 tag
+下次：等评审站复验并 squash 合并 #2（保留 docs/review-checklist 分支作为 #3 的 base），随后按 #3 → #4 → #5 顺序复验合并；合并完成后再决定是否需要在新 main 上做一次全量验收与 NOTES 收尾
 技能：无
-最后决定：squash 合并会把栈式分支的合并基点留在旧 main，删除 DELIVERY.md / PROGRESS.md 的 PR 会与 main 上的修改形成 modify/delete 冲突 → P0 栈必须在新 main 上重建，不在旧分支上打补丁；PII 三段一律不写回文档，§4 用 printf 拼装正则（PR 描述同样遵守）
+最后决定：栈式 PR 用「合并 base 分支 + 解冲突」保持树不变（#2 的树与 440130b 一致、#3 的树与 bd9cec7 一致），不用强推；冲突只在 DELIVERY.md 的 modify/delete，按 P0-2 决策保留删除。PII 三段仍一律不写回文档或 PR 描述
 更新日期：2026-11-18
