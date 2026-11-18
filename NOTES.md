@@ -1,7 +1,7 @@
 # NOTES
-状态：v0.2.0 改名与单包重构已完成；PR #1（main 基线）与 PR #2（REVIEW.md）均绿，待评审站合并。P0-1 已核对（main 仍无 .gitattributes，评审站未合并 → 跳过）；P0-2 内部档案去留（PR #3）、P0-3 旧数据目录接管（PR #4）、P0-4 package.json 元数据均已落地，三个 PR 栈在 docs/review-checklist 之上
-目标：把仓库推进到可公开的 v0.2.0：双站评审合并 #1/#2 → 补齐公开前检查（隐私、截图、仓库元数据）→ 打 tag
-下次：等评审站合并 #1/#2 并把栈改基 main；P1 待逐条确认（README 截图、SECURITY/dependabot、tag 与 Release、/dev/rebuild 公开注册等）
+状态：v0.2.0 改名与单包重构已完成；评审站复验 #1/#2 后各提一个阻断，已修复并推新 head：#1 = 6bb2ac7（删掉 DELIVERY.md 里写回 PII 字面量的那行，§4 检索归零）、#2 = 440130b（同一修复，且「改了什么」按 head 实际文件重写，覆盖 AGENTS.md / NOTES.md）。P0-2/P0-3/P0-4 的 PR #3/#4/#5 仍在栈上；#3 因 base 分支新增修复提交已显示 CONFLICTING，属预期
+目标：把仓库推进到可公开的 v0.2.0：评审站合并 #1/#2 → 在合入后的 main 上重建 P0 栈 → 补齐公开前检查（隐私、截图、仓库元数据）→ 打 tag
+下次：等评审站合并 #1/#2；随后在新 main 上重建 P0 栈（关闭 #3–#5，按 P0-2/P0-3/P0-4 原内容新开 PR），重建时同步刷新本文件；P1 待逐条确认（README 截图、SECURITY/dependabot、tag 与 Release、/dev/rebuild 公开注册等）
 技能：无
-最后决定：package.json 的 repository/homepage/bugs 统一指向 github.com/facadefish/dsh-skill-review；`private` 保持 true（本项目不发 npm），keywords 与 GitHub topics 待公开后同步（topics 目前为空）。旧数据目录选「一次性复制接管」而非只读 fallback，旧目录保留作备份，复制失败回退旧目录并 warn
+最后决定：squash 合并会把栈式分支的合并基点留在旧 main，删除 DELIVERY.md / PROGRESS.md 的 PR 会与 main 上的修改形成 modify/delete 冲突 → P0 栈必须在新 main 上重建，不在旧分支上打补丁；PII 三段一律不写回文档，§4 用 printf 拼装正则（PR 描述同样遵守）
 更新日期：2026-11-18
