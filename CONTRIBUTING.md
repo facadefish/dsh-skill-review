@@ -22,6 +22,7 @@ npm run test:ci   # 全量，单并发（与 CI 一致，提交前至少跑一�
 - 分支：`feat/...`、`fix/...`、`docs/...`；不直接推 `main`，不强推。
 - 提交信息用祈使句，例如 `feat: add bearer token gate`。
 - PR 必须填 `.github/pull_request_template.md` 的四段：改了什么、对应需求条目、证据、回滚。
+- 合并前逐项过 [`REVIEW.md`](REVIEW.md) 的清单；评审在独立评审站进行，只读、只合并。
 - 证据优先贴**原始输出**（测试通过数、curl 状态码、扫描数字），不要只写「已修复」。
 
 ## 口径约定
