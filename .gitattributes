@@ -1,0 +1,12 @@
+# 统一行尾：工作区与仓库都用 LF，避免 Windows checkout 把文本转成 CRLF
+# 后冻结哈希对不上。
+* text=auto eol=lf
+
+# 二进制：不参与行尾转换
+*.zstd binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary

@@ -1,0 +1,54 @@
+name: 功能建议
+description: 提一个能落到具体页面/字段/口径上的改进
+title: "[feat] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先描述**问题**而不是直接描述方案：你想回答的问题是什么、现在的页面哪一步答不了。
+        不要粘贴真实 session id、盘符路径或项目名。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想回答的问题
+      description: 现在的总览/技能/会话/实例哪一层回答不了？为什么？
+    validations:
+      required: true
+
+  - type: dropdown
+    id: layer
+    attributes:
+      label: 涉及层级
+      options:
+        - 总览
+        - 技能页
+        - 会话页
+        - 实例页
+        - API / 采集
+        - 文档 / 工程
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你建议的做法（可选）
+      description: 字段从哪来、口径是什么、怎么证明它对？
+      render: text
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 现有依据（可选）
+      description: 相关日志形态、事件名、截图或已脱敏输出。
+      render: text
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私确认
+      options:
+        - label: 我已移除真实 session id、盘符路径与项目名
+          required: true
