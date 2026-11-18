@@ -37,12 +37,14 @@ test('空配置落到 $DSH_HOME 下的固定位置', () => {
 })
 
 test('dataDir / sessionsRoot 可覆盖；相对路径按 cwd 解析', () => {
+  const cwd = path.resolve(path.sep, 'work')
+  const sessionsRoot = path.resolve(cwd, '..', 'logs', 'sessions')
   const config = normalizeConfig(
-    { dataDir: '.tmp/dev-data', sessionsRoot: 'C:\\logs\\sessions' },
-    { env: { DSH_HOME: 'C:\\dsh' }, home: 'C:\\Users\\x', cwd: 'C:\\work' },
+    { dataDir: '.tmp/dev-data', sessionsRoot },
+    { env: {}, home: path.resolve(path.sep, 'home', 'x'), cwd },
   )
-  assert.equal(config.dataDir, path.resolve('C:\\work', '.tmp/dev-data'))
-  assert.equal(config.sessionsRoot, path.resolve('C:\\logs\\sessions'))
+  assert.equal(config.dataDir, path.resolve(cwd, '.tmp/dev-data'))
+  assert.equal(config.sessionsRoot, sessionsRoot)
 })
 
 test('布尔宽容：字符串/数字都认，垃圾回默认', () => {

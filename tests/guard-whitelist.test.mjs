@@ -27,6 +27,7 @@ const ALLOWED_FILES = [
   'PROGRESS.md', 'BLOCKED.md', 'DELIVERY.md',
   '.gitignore', 'README.md', 'README_en.md', 'LICENSE', 'CONTRIBUTING.md',
   'CHANGELOG.md', 'AGENTS.md', 'package.json', 'cordis.patch.yml', 'icon.svg',
+  '.gitattributes',
 ]
 const SKIP_DIRS = new Set(['.git', 'node_modules'])
 /** 含真实 id、只在本机保留的冻结产物：存在则必须哈希对齐，缺失不算失败。 */
