@@ -5,3 +5,10 @@ node_modules/
 # 含真实 session id 与本机盘符路径的扫描快照，禁止入库
 scan-result.json
 tests/fixtures/scan-frozen.json
+
+# 本机内部档案：工作日志 / 交付档案 / 维护者本机约定，只留在工作区，不随仓库发布。
+# 前两项已从 Git 索引移除（git rm --cached）；历史提交里仍有旧版本，公开前需按
+# PR 说明处理历史（见 docs/compatibility.md 的发布说明或发布清单）。
+/PROGRESS.md
+/DELIVERY.md
+/AGENTS.local.md

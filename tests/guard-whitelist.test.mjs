@@ -9,12 +9,17 @@
  * `scan-result.json` 含真实 session id，已被 `.gitignore` 排除：本机有就校验，
  * CI 克隆里没有就跳过（存在时必须哈希对齐，不能拿它当逃逸口）。
  *
+ * `PROGRESS.md` / `DELIVERY.md` / `AGENTS.local.md` 是维护者本机内部档案，
+ * 不随仓库发布（同样被 `.gitignore` 排除）：白名单放行只为本机测试不误判，
+ * 另有一条守卫用 `git ls-files` 证明它们没有被跟踪。
+ *
  * 运行：node --test tests/guard-whitelist.test.mjs
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
@@ -23,8 +28,10 @@ const BASELINE_FILE = path.join(REPO, 'tests/fixtures/frozen-baseline.json')
 
 /** 允许这次交付碰的路径（用户拍板的白名单 + 测试目录本身 + 仓库级脚手架）。 */
 const ALLOWED_DIRS = ['src/', 'tests/', 'docs/', '.github/', '.tmp/']
+/** 维护者本机内部档案：已从 Git 索引移除，只在工作区出现，不得随仓库发布。 */
+const LOCAL_ONLY_FILES = ['PROGRESS.md', 'DELIVERY.md', 'AGENTS.local.md']
 const ALLOWED_FILES = [
-  'PROGRESS.md', 'BLOCKED.md', 'DELIVERY.md',
+  'BLOCKED.md',
   '.gitignore', 'README.md', 'README_en.md', 'LICENSE', 'CONTRIBUTING.md',
   'CHANGELOG.md', 'AGENTS.md', 'package.json', 'cordis.patch.yml', 'icon.svg',
   '.gitattributes', 'REVIEW.md', 'NOTES.md',
@@ -47,6 +54,17 @@ function walk(dir, out = []) {
 
 function sha256File(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+}
+
+/** 返回这些路径里被 Git 跟踪的项；不是 Git 工作区（例如从归档解压）时返回 null。 */
+function gitTracked(relativePaths) {
+  try {
+    return execFileSync('git', ['ls-files', '--', ...relativePaths], { cwd: REPO, encoding: 'utf8' })
+      .split(/\r?\n/)
+      .filter(Boolean)
+  } catch {
+    return null
+  }
 }
 
 const baseline = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'))
@@ -75,6 +93,7 @@ test('仓库文件清单 ⊆ 白名单 ∪ 冻结文件', () => {
   const outside = []
   for (const file of files) {
     if (ALLOWED_FILES.includes(file)) continue
+    if (LOCAL_ONLY_FILES.includes(file)) continue
     if (frozenPaths.has(file)) continue
     if (ALLOWED_DIRS.some((prefix) => file.startsWith(prefix))) continue
     outside.push(file)
@@ -119,4 +138,10 @@ test('单包布局完整：根清单 + src 每个文件都有 sha256', () => {
   for (const file of required) {
     assert.ok(inventory.some((row) => row.path === file), `缺文件：${file}`)
   }
+})
+
+test('本机内部档案没有被 Git 跟踪（发布物不含工作日志）', (t) => {
+  const tracked = gitTracked(LOCAL_ONLY_FILES)
+  if (tracked === null) return t.skip('不是 Git 工作区（可能从归档解压），跳过跟踪状态守卫')
+  assert.deepEqual(tracked, [], `这些本机档案不应进入索引：${tracked.join(', ')}`)
 })

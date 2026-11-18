@@ -45,19 +45,6 @@ npm test          # 全量、默认并行
 - 证据贴原始输出（测试通过数、curl 状态码），不要只写「已修复」。
 
 
-<!-- assets-repo:project -->
-## 外部大脑与项目接续
+## 维护者本机约定（不入库）
 
-- 中央资产库：`~/assets-repo`；项目状态由本项目 Git 保存。
-- 开工先读 `NOTES.md`，恢复状态、目标、下一步和最后决定。
-- 项目初始化/接续、会话收尾、技能管理或资产整理时，使用共享全局 `assets` 技能；未自动触发时，读取 `~/.agents/skills/assets/SKILL.md` 并遵循。
-- 项目专属事实、规则和能力留在本项目；只有可跨项目复用且有证据的内容才回馈中央 facts/proven。
-- 收尾时按共享 assets 协议**主动询问**是否记录 proven/templates：先给身份、项目 commit、验证结果与拟写入 diff，分别询问，尊重拒绝。
-- **每完成一个可验收增量**即按 assets 协议收尾，**不扩展新任务**；**预算不足**时先**保存状态**并**收尾**，不把半成品留在会话里。
-- 不自动升级项目技能；修改技能后重算实际项目副本的 `name@sha8` 并更新 NOTES。
-- 项目结构检查（必须 0 errors 且退出 0；项目自己的测试/构建仍须另跑，不能用它替代任务验收）：
-  ```bash
-  node "~/assets-repo/skills/owned/assets/scripts/check.mjs" --repo "~/assets-repo" --project "."
-  ```
-- 项目 AGENTS、NOTES 和 `.agents/skills/` 随项目 Git 演进，中央初始化不得覆盖项目后续修改。
-<!-- /assets-repo:project -->
+公开仓库不携带维护者本机的资产库 / 接续配置。维护者本机若存在 `AGENTS.local.md`（已被 `.gitignore` 排除），开工时按其中的约定执行；该文件不属于仓库内容，其他环境忽略本节即可。
