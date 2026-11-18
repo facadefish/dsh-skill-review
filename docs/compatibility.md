@@ -40,8 +40,20 @@ v0.2.0 起包名、插件 id、API 前缀与数据目录全部改为 `dsh-skill-
 
 1. 在插件管理器中移除旧 bundle（`remove_bundle <旧名>`），确认 profile 的 `cordis.patch.yml` 不再有旧 insert。
 2. 安装新 bundle（本地目录 `link:` 或 tarball）。
-3. 旧数据目录**不会自动迁移**。要保留历史索引，可在宿主停止时把旧目录复制为 `skill-review/`；插件不承诺跨版本 schema 兼容，最稳妥的是让新插件重新索引一次。
+3. 数据目录由插件在启动时**自动接管**（见下表）。旧目录只复制、不删除，确认新目录正常后可自行清理。
 4. 重启宿主后确认 `/api/dsh-skill-review/status` 返回 `ready`。
+
+启动时的接管规则（只对默认目录生效）：
+
+| `<dshHome>/skill-review` | `<dshHome>/<旧目录>` | 行为 |
+| --- | --- | --- |
+| 不存在 | 存在 | 复制到 `skill-review.migrating`，成功后整目录 rename 落位；旧目录保留作备份，宿主日志 `info` 记一条采用记录 |
+| 存在 | 存在 | 以新目录为准，**不合并**旧内容（避免两份 manifest 互相覆盖）；旧目录保留 |
+| 不存在 | 不存在 | 新建空目录 |
+| 任意 | 任意 | 显式配置了 `dataDir` 时完全不接管：自定义路径优先 |
+
+- 复制失败（磁盘满、权限不足等）时插件回退到旧目录继续读写，并在宿主日志 `warn` 记 `legacy data dir migration failed (<code>)`，下次启动再试；历史索引不会在界面上消失。
+- 接管只搬目录，不改 schema：`SCHEMA_VERSION` 不一致的旧索引会在 status 里标过期并重建。
 
 ## 5. 已知限制
 

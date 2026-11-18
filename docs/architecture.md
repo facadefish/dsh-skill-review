@@ -39,6 +39,7 @@ indexer.js  ── 增量索引 ──►  slimRecord + <dataDir>/manifest.json�
 | `src/lib/api.js` | 路由、鉴权闸门、JSON 编码、错误映射 | 不计算业务口径 |
 | `src/client.js` | 页面渲染、hash 路由、国际化文案 | 不推导统计值 |
 | `src/lib/config.js` | 配置归一化与默认值 | 不做 I/O |
+| `src/lib/datadir.js` | 旧默认数据目录的一次性接管：复制 + 整目录 rename、失败回退 | 不删旧目录、不合并两份数据 |
 
 ## 3. 不变量
 
@@ -61,6 +62,8 @@ indexer.js  ── 增量索引 ──►  slimRecord + <dataDir>/manifest.json�
 ```
 
 `<dshHome>` 取 `DSH_HOME`，默认 `~/.dsh`；测试与开发一律指向 `.tmp/`。
+
+默认目录在 v0.2.0 换过名（旧版是 insight 后缀）。启动时 `src/lib/datadir.js` 做一次性接管：新目录不存在、旧目录存在时，先复制到 `<dataDir>.migrating` 再整目录 rename 落位，旧目录保留作备份；复制失败则回退用旧目录并在宿主日志记 `warn`。规则表见 `docs/compatibility.md` §4。
 
 ## 5. 为什么不用数据库
 

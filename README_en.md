@@ -96,7 +96,7 @@ See [docs/privacy-and-auth.md](docs/privacy-and-auth.md) for the full matrix.
 - Historical sessions cannot be backfilled; capture-only fields show "plugin was not installed at the time".
 - Rates always carry numerator and denominator; a zero denominator renders "unavailable", never `0`.
 - "Inferred" tiers are heuristics, shown with their basis — not facts.
-- Upgrading from the previous insight-named version does not migrate old data; the new data directory is `<dshHome>/skill-review`. See [docs/compatibility.md](docs/compatibility.md).
+- Upgrading from the previous insight-named version: on first start the plugin copies the old data directory to `<dshHome>/skill-review` once and keeps the old directory as a backup; if the copy fails it falls back to the old directory. See [docs/compatibility.md](docs/compatibility.md).
 
 ## Docs
 

@@ -150,7 +150,7 @@ dsh plugin --profile web add file:<repo>/.tmp/dsh-skill-review-0.2.0.tgz
 - 比率一律带分子分母；分母为 0 显示「不可获得」，不写 0。
 - 「推定」档位是启发式分类，不是事实；页面会同时给出依据。
 - 索引在后台增量执行；首次打开大历史可能要先等一轮刷新。
-- 从旧版（insight 后缀）升级过来时，旧数据目录不会自动迁移：插件读的是 `<dshHome>/skill-review`。详见 [docs/compatibility.md](docs/compatibility.md)。
+- 从旧版（insight 后缀）升级过来时，插件启动会把旧数据目录一次性复制成 `<dshHome>/skill-review`（旧目录保留作备份）；复制失败则回退用旧目录继续读写。详见 [docs/compatibility.md](docs/compatibility.md)。
 
 ## 文档
 
