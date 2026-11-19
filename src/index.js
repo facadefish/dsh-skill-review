@@ -14,6 +14,7 @@ import os from 'node:os'
 import {
   normalizeConfig, layout, PLUGIN_ID, PLUGIN_VERSION,
 } from './lib/config.js'
+import { adoptLegacyDataDir } from './lib/datadir.js'
 import { ensureDirSync } from './lib/fsx.js'
 import { snapshotRegistry } from './lib/registry.js'
 import { createCapture } from './lib/capture.js'
@@ -64,10 +65,17 @@ export function apply(ctx, rawConfig) {
     home: os.homedir(),
     cwd: process.cwd(),
   })
-  const paths = layout(config.dataDir)
   const logger = ctx.logger ?? { info() {}, warn() {}, error() {}, debug() {} }
   const warn = message => logger.warn?.(`${PLUGIN_ID}: ${message}`)
 
+  // v0.2.0 换了默认数据目录。老用户升级后旧目录还在，这里一次性复制成新目录
+  // （旧目录保留作备份），复制失败就回退到旧目录继续读写，并在宿主日志里说清楚。
+  const adopted = adoptLegacyDataDir({ dataDir: config.dataDir, dshHome: config.dshHome })
+  if (adopted.migrated) logger.info?.(`${PLUGIN_ID}: adopted the legacy data directory (original kept as backup)`)
+  if (adopted.warning) warn(adopted.warning)
+  config.dataDir = adopted.dataDir
+
+  const paths = layout(config.dataDir)
   ensureDirSync(config.dataDir)
   ensureDirSync(paths.capture)
   ensureDirSync(paths.captureRegistry)

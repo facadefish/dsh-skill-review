@@ -9,7 +9,7 @@
 - 插件更名为 `dsh-skill-review`（包名、插件 id、API 前缀 `/api/dsh-skill-review`、默认数据目录 `<dshHome>/skill-review` 同步修改）。
 - 仓库按 `dsh-context` 的单包布局重排：包清单在根 `package.json`，运行时源码进 `src/`，测试进 `tests/`，文档进 `docs/`，`cordis.patch.yml` 与 `icon.svg` 上移到根。
 - README 按「安装 → 使用 → 页面分区 → 设置 → 注意事项 → 文档 → 许可证」重写，并补 `README_en.md`、`AGENTS.md`、`docs/{architecture,compatibility,privacy-and-auth}.md`。
-- 旧数据目录（insight 后缀）不自动迁移，见 `docs/compatibility.md`。
+- 旧数据目录（insight 后缀）在启动时一次性接管：复制到新目录、旧目录保留作备份，复制失败回退旧目录，见 `docs/compatibility.md`。
 
 ### Added
 

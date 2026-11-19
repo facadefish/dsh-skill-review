@@ -15,6 +15,8 @@ export const PLUGIN_ID = 'dsh-skill-review'
 export const PLUGIN_VERSION = '0.2.0'
 /** 落盘格式版本；结构一变就 +1，旧数据在 status 里会标 schema 过期。 */
 export const SCHEMA_VERSION = 2
+/** 默认数据目录名（`<dshHome>/skill-review`）；旧版本用 insight 后缀，见 `lib/datadir`。 */
+export const DATA_DIR_NAME = 'skill-review'
 
 export const DEFAULTS = Object.freeze({
   dataDir: '',
@@ -47,6 +49,11 @@ export function resolveDshHome(env = process.env, home = os.homedir()) {
   return fromEnv ? path.resolve(fromEnv) : path.join(home, '.dsh')
 }
 
+/** 默认数据目录：旧目录接管（`lib/datadir`）也拿它判断「用户有没有自定义路径」。 */
+export function defaultDataDir(dshHome) {
+  return path.join(dshHome, DATA_DIR_NAME)
+}
+
 /**
  * 把任意 YAML 片段收敛成完整配置。未知字段丢弃；类型不对回落到默认值。
  *
@@ -62,7 +69,7 @@ export function normalizeConfig(raw, options = {}) {
 
   const dataDirRaw = asString(source.dataDir)
   const sessionsRaw = asString(source.sessionsRoot)
-  const dataDir = dataDirRaw ? path.resolve(cwd, dataDirRaw) : path.join(dshHome, 'skill-review')
+  const dataDir = dataDirRaw ? path.resolve(cwd, dataDirRaw) : defaultDataDir(dshHome)
   const sessionsRoot = sessionsRaw ? path.resolve(cwd, sessionsRaw) : path.join(dshHome, 'sessions')
 
   const capture = asObject(source.capture)
