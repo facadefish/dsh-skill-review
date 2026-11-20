@@ -84,3 +84,47 @@ test('snapshotRegistry：正常取一份排序后的快照，并按名字查得�
   assert.equal(findSkill(snapshot, '没有这个技能'), null)
   assert.equal(findSkill(null, 'alpha'), null)
 })
+
+test('snapshotRegistry（dsh 0.2.2）：优先走 skills.snapshot()，透出 complete 与分层合并结果', async () => {
+  const calls = []
+  const snapshot = await snapshotRegistry({
+    list: async () => { throw new Error('不该走 list()') },
+    snapshot: async options => {
+      calls.push(options)
+      return {
+        complete: true,
+        skills: [
+          { name: 'global-skill', description: 'G', source: 'user' },
+          { name: 'preset-skill', description: 'P', source: 'preset' },
+        ],
+      }
+    },
+  }, { cwd: 'C:\\proj\\demo', at: 11 })
+
+  assert.deepEqual(calls, [{ cwd: 'C:\\proj\\demo' }])
+  assert.equal(snapshot.error, null)
+  assert.equal(snapshot.complete, true)
+  assert.deepEqual(snapshot.rows.map(row => row.name), ['global-skill', 'preset-skill'])
+})
+
+test('snapshotRegistry：snapshot() 抛错时退回 list()，complete 记未知（null）', async () => {
+  const warns = []
+  const snapshot = await snapshotRegistry({
+    snapshot: async () => { throw new Error('snapshot boom') },
+    list: async () => [{ name: 'fallback', description: 'F' }],
+  }, { logger: { warn: message => warns.push(message) } })
+
+  assert.deepEqual(snapshot.rows.map(row => row.name), ['fallback'])
+  assert.equal(snapshot.error, null, '退回 list() 成功时不把 snapshot 的错误当结果')
+  assert.equal(snapshot.complete, null)
+  assert.equal(warns.length, 1)
+  assert.match(warns[0], /skills\.snapshot failed: snapshot boom/)
+})
+
+test('snapshotRegistry：snapshot() 返回的形状不完整时也退回 list()', async () => {
+  const snapshot = await snapshotRegistry({
+    snapshot: async () => ({ skills: null, complete: true }),
+    list: async () => [{ name: 'from-list', description: 'L' }],
+  })
+  assert.deepEqual(snapshot.rows.map(row => row.name), ['from-list'])
+})

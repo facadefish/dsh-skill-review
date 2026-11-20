@@ -193,15 +193,16 @@ test('apply 在假宿主上注册唯一一条前缀路由，卸载后清空', as
   assert.equal(typeof route.handler, 'function')
   assert.equal(env.handle.api.routes.length, 1)
   assert.equal(env.handle.api.routes[0].path, API_PREFIX)
-  // 四个 effect 都挂上了，且都给了 label
-  assert.equal(env.effects.length, 4)
+  // 五个 effect 都挂上了，且都给了 label
+  assert.equal(env.effects.length, 5)
   for (const effect of env.effects) assert.equal(typeof effect.label, 'string')
-  assert.equal(env.effects.filter((e) => e.dispose).length, 4, '每个 effect 都应返回 disposer')
+  assert.equal(env.effects.filter((e) => e.dispose).length, 5, '每个 effect 都应返回 disposer')
   // 卸载：按 cordis 的方式反序执行 effect 的 disposer
   env.unload()
   assert.equal(env.registered.length, 0)
   assert.equal((env.listeners.get('session/event') ?? []).length, 0)
   assert.equal((env.listeners.get('session/start') ?? []).length, 0)
+  assert.equal((env.listeners.get('skills/change') ?? []).length, 0)
   // 句柄自己的 stop() 只管定时器和索引，重复调用不抛错
   env.handle.stop()
   env.handle.stop()

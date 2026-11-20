@@ -2,6 +2,24 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，版本号遵循语义化版本。
 
+## [0.2.2] - 2026-11-19
+
+### Added
+
+- 适配 dsh 0.2.2（本机实测 `0.2.2-rc.3`，参考 `0.2.2-rc.4`）：`user/message` 只把 `source.kind === 'user'` 计入用户消息，排除 `runtime-context` 等宿主注入；`/dev/rebuild` 透出 `clientModules.rebuilt()` 返回的 artifact rev。
+- `src/lib/compat.js`：宿主版本与能力上报；`/status` 新增 `host` 字段（release / line / capabilities / unavailable / skillsChange），读不到版本时标 `unknown`、不按能力猜线。
+- 技能注册表快照优先走 `skills.snapshot()`，暴露 `registry.complete`（`skills.list()` 仍作为回退）。
+- `legacy/v0.2.1/`：0.2.1 旧设计逐字节冻结（54 文件，sha256 锁），`tests/guard-legacy.test.mjs` 守卫。
+- `install/`：按 dsh 版本自动分发的安装器（探测 → 矩阵选择 → 先卸载再安装），支持 `--dry-run`/`--check`/`--list-targets`/`--json` 与 `refuse|legacy|newest` 不支持策略。
+- `docs/upgrade-dsh-0.2.1-to-0.2.2.md`、`docs/version-distribution.md`。
+
+### Changed
+
+- `engines.node` 收紧到 `>=24.9`（dsh 0.2.1-rc.2 起的宿主要求）。
+- `engines.dsh` 改为 `>=0.2.2-rc.1 <0.3.0`；0.2.1 线由 0.2.0 插件承接。
+- `/api/dsh-skill-review/status` 的 `registry` 增加 `complete`（快照是否完整）；`/dev/rebuild` 返回值增加 `rev`。
+- `npm run test:ci` 增至 135 条用例（新增 semver / 分发 / 能力探测 / legacy 守卫 / 运行时上下文过滤）。
+
 ## [0.2.0] - 2026-11-17
 
 ### Changed

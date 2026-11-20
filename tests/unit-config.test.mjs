@@ -9,7 +9,7 @@ import { DEFAULTS, PLUGIN_ID, PLUGIN_VERSION, SCHEMA_VERSION, layout, normalizeC
 
 test('PLC 身份与默认值就这几个', () => {
   assert.equal(PLUGIN_ID, 'dsh-skill-review')
-  assert.equal(PLUGIN_VERSION, '0.2.0')
+  assert.equal(PLUGIN_VERSION, '0.2.2')
   assert.equal(SCHEMA_VERSION, 2)
   assert.deepEqual(DEFAULTS.capture, { enabled: true })
   assert.deepEqual(DEFAULTS.ai, { enabled: false, model: '' })

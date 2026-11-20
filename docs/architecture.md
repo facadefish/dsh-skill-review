@@ -39,7 +39,10 @@ indexer.js  ── 增量索引 ──►  slimRecord + <dataDir>/manifest.json�
 | `src/lib/api.js` | 路由、鉴权闸门、JSON 编码、错误映射 | 不计算业务口径 |
 | `src/client.js` | 页面渲染、hash 路由、国际化文案 | 不推导统计值 |
 | `src/lib/config.js` | 配置归一化与默认值 | 不做 I/O |
+| `src/lib/compat.js` | 宿主版本/能力探测（`clientModules.graph().release` + 能力布尔） | 不做降级决策之外的事、不写数据 |
+| `src/lib/registry.js` | 技能注册表快照：优先分层 `skills.snapshot()`，退回 `list()` | 不解释技能正文 |
 | `src/lib/datadir.js` | 旧默认数据目录的一次性接管：复制 + 整目录 rename、失败回退 | 不删旧目录、不合并两份数据 |
+| `install/`（非运行时） | 版本矩阵、探测、选择、打包与安装 CLI | 不被插件运行时 import |
 
 ## 3. 不变量
 
@@ -69,7 +72,24 @@ indexer.js  ── 增量索引 ──►  slimRecord + <dataDir>/manifest.json�
 
 会话数量在本机量级（数百到数千），一次全量索引在秒级；manifest 是单个 JSON 文件，便于备份、diff 和脱敏审查，也避免引入原生依赖。代价是全量重写 manifest，但索引本身是增量解析，重写成本可接受。
 
-## 6. 测试分层
+## 7. 双版本线与分发
+
+仓库根是 0.2.2 线（当前迭代），`legacy/v0.2.1/` 是 0.2.1 线的逐字节冻结快照（锁文件 `legacy/v0.2.1.lock.json`，`tests/guard-legacy.test.mjs` 每次测试校验）。
+
+`install/` 不属于插件运行时，是「按 dsh 版本选插件版本」的分发层：
+
+| 文件 | 职责 |
+| --- | --- |
+| `install/targets.json` | 版本矩阵（dsh 区间 → 插件版本 → 源码/产物），唯一事实来源 |
+| `install/semver.mjs` | 零依赖 semver 子集（含 §11.4 预发布规则） |
+| `install/detect.mjs` | 探测用户 dsh 版本（6 个来源，全失败不猜） |
+| `install/select.mjs` | 选目标、不支持策略、矩阵与源码一致性校验 |
+| `install/install.mjs` | 安装 CLI：remove → add，`--dry-run`/`--check`/`--json` |
+| `install/build.mjs` | `npm pack` 两个版本到 `dist/` |
+
+细节见 `docs/version-distribution.md`。
+
+## 8. 测试分层
 
 | 层 | 文件 | 证明什么 |
 | --- | --- | --- |

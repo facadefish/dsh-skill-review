@@ -17,6 +17,7 @@ import {
 import { adoptLegacyDataDir } from './lib/datadir.js'
 import { ensureDirSync } from './lib/fsx.js'
 import { snapshotRegistry } from './lib/registry.js'
+import { describeHost } from './lib/compat.js'
 import { createCapture } from './lib/capture.js'
 import { createIndexer } from './lib/indexer.js'
 import { createApi } from './lib/api.js'
@@ -27,6 +28,8 @@ export const version = PLUGIN_VERSION
 export const inject = ['webServer']
 
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
+// `skills/change` 会成串到达（一次安装可能触发多次 provider 变更），合并成一次重读。
+const SKILLS_CHANGE_DEBOUNCE_MS = 500
 
 /**
  * 估算注入正文的 token 数。
@@ -92,7 +95,12 @@ export function apply(ctx, rawConfig) {
   // 只有这个服务在场时采集器才能把清单抄下来。缺席时该字段不采集。
   const workspaceChanges = ctx.get?.('workspaceChanges') ?? null
 
-  let registry = { at: Date.now(), hash: null, rows: [], error: null }
+  // 宿主能力探测：0.2.1 线没有 `skills.snapshot()` / `skills/change`，0.2.2 线有。
+  // 探测结果进 `/status`，界面据此说明哪些列不可观察；`skills/change` 的真实
+  // 订阅结果在 effect 里回填（订阅失败不该让整个插件挂掉）。
+  const host = describeHost({ skillsService, clientModules, webServer: ctx.webServer, workspaceChanges, tokenMeter })
+
+  let registry = { at: Date.now(), hash: null, rows: [], error: null, complete: null }
   /**
    * 刷新注册表快照。注意「空结果不覆盖旧快照」：宿主初始化早期 skills.list()
    * 可能还没加载完，这时拿空表当事实会把已经采到的来源信息冲掉；只有拿到
@@ -163,6 +171,7 @@ export function apply(ctx, rawConfig) {
     ai,
     clientModules,
     registryProvider,
+    host,
     version: PLUGIN_VERSION,
     logger,
     // 鉴权只读原始配置：normalizeConfig 会丢掉未知键，而 `http` 是宿主
@@ -220,6 +229,45 @@ export function apply(ctx, rawConfig) {
       off?.()
     }
   }, `${PLUGIN_ID}: skills registry snapshot`)
+
+  // 2b) dsh 0.2.2 新增的 `skills/change`：注册表失效通知，载荷为空，消费者
+  //     自己重取。0.2.1 没有这个事件，订阅不到就退回「启动 + 新会话」两处刷新。
+  //     重读到不同的注册表哈希时补一次索引刷新，让「来源」当场从路径推断升级
+  //     成注册表事实，而不是等 5 分钟周期。
+  ctx.effect(() => {
+    let timer = null
+    const schedule = () => {
+      if (timer !== null) return
+      timer = setTimeout(() => {
+        timer = null
+        const before = registry.hash
+        void refreshRegistry()
+          .then(() => {
+            if (registry.hash === before) return undefined
+            return indexer.waitForIdle().then(() => indexer.refresh('incremental'))
+          })
+          .catch(error => warn(`skills/change refresh failed: ${error?.message ?? error}`))
+      }, SKILLS_CHANGE_DEBOUNCE_MS)
+      timer.unref?.()
+    }
+    let off = null
+    try {
+      off = ctx.on('skills/change', schedule)
+      host.skillsChange = true
+    } catch (error) {
+      host.skillsChange = false
+      warn(`skills/change unavailable: ${error?.message ?? error}`)
+    }
+    return () => {
+      if (timer !== null) clearTimeout(timer)
+      timer = null
+      try {
+        off?.()
+      } catch {
+        // 卸载阶段重复释放是正常的。
+      }
+    }
+  }, `${PLUGIN_ID}: skills/change invalidation`)
 
   // 3) 索引：启动时后台建一次，之后按间隔增量刷新；定时器 unref 不挡进程退出。
   let timer = null
@@ -282,6 +330,7 @@ export function apply(ctx, rawConfig) {
     ai,
     registryProvider,
     refreshRegistry,
+    host,
     stop() {
       stopped = true
       if (timer !== null) clearInterval(timer)

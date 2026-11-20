@@ -49,25 +49,59 @@ export function registryDigest(rows) {
  * 读一次注册表。服务缺失或抛错都返回 `{rows: [], error}`——采集不该因为
  * 注册表坏了就停。
  *
+ * 读取顺序（dsh 0.2.2 起有两层注册表：全局层 + agent preset 层，读时合并、
+ * 就近层胜出）：
+ *
+ * 1. 有 `skills.snapshot()` 就先走它。它一次返回 `{skills, complete}`，既拿到
+ *    合并视图，也拿到「这次合并是否完整」——不完整时界面要说「不可观察」，
+ *    而不是把缺的行当成「这个技能不存在」。
+ * 2. 没有（0.2.1 线）或调用失败，退回 `skills.list()`。这条路径 0.2.1/0.2.2
+ *    都成立，但 0.2.2 下可能漏掉 preset 层，故 `complete` 记为 `null`（未知，
+ *    不等于完整）。
+ *
  * @param {object|undefined} skillsService
  * @param {{cwd?: string, at?: number, logger?: object}} [options]
  */
 export async function snapshotRegistry(skillsService, options = {}) {
   const at = options.at ?? Date.now()
-  if (!skillsService || typeof skillsService.list !== 'function') {
-    return { at, hash: registryDigest([]), rows: [], error: 'skills service unavailable' }
+  const canSnapshot = typeof skillsService?.snapshot === 'function'
+  const canList = typeof skillsService?.list === 'function'
+  if (!canSnapshot && !canList) {
+    return { at, hash: registryDigest([]), rows: [], error: 'skills service unavailable', complete: null }
   }
-  let list
-  try {
-    list = await skillsService.list(options.cwd ? { cwd: options.cwd } : {})
-  } catch (err) {
-    const message = String(err?.message ?? err)
-    options.logger?.warn?.(`dsh-skill-review: skills.list failed: ${message}`)
-    return { at, hash: registryDigest([]), rows: [], error: message }
+  const where = options.cwd ? { cwd: options.cwd } : {}
+  let list = null
+  let complete = null
+  let error = null
+
+  if (canSnapshot) {
+    try {
+      const snapshot = await skillsService.snapshot(where)
+      if (Array.isArray(snapshot?.skills)) {
+        list = snapshot.skills
+        // 只有明确 true 才算完整；字段缺失（或被裁剪）一律按未知处理。
+        complete = snapshot.complete === true
+      }
+    } catch (err) {
+      error = String(err?.message ?? err)
+      options.logger?.warn?.(`dsh-skill-review: skills.snapshot failed: ${error}`)
+    }
   }
+
+  if (list === null && canList) {
+    try {
+      list = await skillsService.list(where)
+      error = null
+    } catch (err) {
+      const message = String(err?.message ?? err)
+      options.logger?.warn?.(`dsh-skill-review: skills.list failed: ${message}`)
+      return { at, hash: registryDigest([]), rows: [], error: message, complete: null }
+    }
+  }
+
   const rows = Array.isArray(list) ? list.map(normalizeSkillRow) : []
   rows.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-  return { at, hash: registryDigest(rows), rows, error: null }
+  return { at, hash: registryDigest(rows), rows, error, complete }
 }
 
 /** 按名字取一行；同名不同来源时注册表就是权威（§11.11）。 */

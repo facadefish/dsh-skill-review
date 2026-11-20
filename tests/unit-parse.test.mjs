@@ -331,3 +331,26 @@ test('decodeZstdFrames：压缩载荷里出现假魔数也不重复解出内容'
   assert.equal(decoded.text.split('"seq":1').length - 1, 2, '两帧真内容各出现一次')
   assert.equal(decoded.text.split('"seq":9').length - 1, 1, '内层内容只出现一次')
 })
+
+test('运行时上下文提醒不计入用户消息', () => {
+  const events = [
+    row(1, 'turn/start', { turn: 1 }),
+    row(2, 'user/message', {
+      turn: 1,
+      step: 1,
+      source: { kind: 'runtime-context', form: 'snapshot', sections: [] },
+      content: [{ type: 'text', text: '<system-reminder>当前运行时上下文</system-reminder>' }],
+    }),
+    row(3, 'user/message', {
+      turn: 1,
+      step: 1,
+      source: { kind: 'user' },
+      content: [{ type: 'text', text: '真正的问题' }],
+    }),
+    row(4, 'turn/end', { turn: 1 }),
+  ]
+  const record = analyzeSession(HEADER, events)
+  assert.equal(record.users.length, 1)
+  assert.equal(record.users[0].seq, 3)
+  assert.equal(record.firstUserText, '真正的问题')
+})

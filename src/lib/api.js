@@ -786,7 +786,7 @@ function createAuthGate({ config, http, getOrigin, logger }) {
  * @param {(() => string|null)|null} [deps.getOrigin] 宿主自身 origin
  */
 export function createApi(deps) {
-  const { indexer, capture, config, ai = null, clientModules = null, registryProvider = () => null, version = '0.2.0', logger = null, http = null, getOrigin = null } = deps
+  const { indexer, capture, config, ai = null, clientModules = null, registryProvider = () => null, host = null, version = '0.2.0', logger = null, http = null, getOrigin = null } = deps
   const authorize = createAuthGate({ config, http, getOrigin, logger })
 
   function requireReady() {
@@ -851,8 +851,11 @@ export function createApi(deps) {
         captureSince: index.captureSince ?? null,
         ai: { enabled: config.ai.enabled, model: config.ai.model || null, modelWired: Boolean(ai?.wired), cache: true },
         registry: registry
-          ? { hash: registry.hash, skills: registry.rows.length, at: registry.at, error: registry.error }
-          : { hash: null, skills: 0, at: null, error: 'not snapshotted' },
+          ? { hash: registry.hash, skills: registry.rows.length, at: registry.at, error: registry.error, complete: registry.complete ?? null }
+          : { hash: null, skills: 0, at: null, error: 'not snapshotted', complete: null },
+        // 宿主能力：release 是唯一能拿到的 dsh 版本串（来自 clientModules.graph()），
+        // 拿不到时 line 是能力推定值，lineSource 标明来源，避免把推定当事实。
+        host,
       }
     }],
     ['POST', '/refresh', async ({ body }) => {
@@ -905,8 +908,17 @@ export function createApi(deps) {
       })
     }],
     ['POST', '/dev/rebuild', async () => {
-      const rebuilt = typeof clientModules?.rebuilt === 'function' ? clientModules.rebuilt('dsh-skill-review') : false
-      return { ok: true, rebuilt: Boolean(rebuilt) }
+      // dsh 0.2.1 的 `rebuilt()` 返回布尔；0.2.2 改成返回当前 artifact rev
+      // 字符串（`string|undefined`）。两者都按「非 undefined 即成功」处理，
+      // rev 原样透出给界面，不再把字符串强转成 true 丢掉版本信息。
+      let rebuilt = false
+      let rev = null
+      if (typeof clientModules?.rebuilt === 'function') {
+        const value = clientModules.rebuilt('dsh-skill-review')
+        rebuilt = value !== undefined && value !== null && value !== false
+        if (typeof value === 'string') rev = value
+      }
+      return { ok: true, rebuilt, rev }
     }],
     ['GET', '/export', async ({ query, res }) => {
       const manifest = requireReady()

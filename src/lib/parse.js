@@ -255,7 +255,12 @@ export function analyzeSession(header, events, meta = {}) {
           chars: text.length,
           text,
         })
-      } else if (text.length > 0) {
+      } else if (text.length > 0 && (source?.kind === undefined || source.kind === 'user')) {
+        // 只把真正的用户输入计入用户消息。宿主会在 `user/message` 里注入
+        // 运行时上下文（`runtime-context`、`time-context` 等，v0.2.2-rc.1 起
+        // 带 `<system-reminder>` 包装）以及 `system-prompt` / `plugin` /
+        // `session-reference` 等来源；它们不是用户输入。缺 `source` 的旧记录
+        // 仍按用户消息处理。
         users.push({ seq: event.seq, time: event.time, turn: turnOf(event), step: stepOf(event), text })
       }
     } else if (type === 'tool/call') {

@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>技能洞察 · 项目说明书</title>
+<style>
+  :root {
+    --paper: #fbf9f6;
+    --card: #ffffff;
+    --ink: #1f2328;
+    --ink-2: #4b5563;
+    --ink-3: #6b7280;
+    --line: #e5e0d8;
+    --line-2: #d6cfc4;
+    --accent: #9a3412;
+    --accent-soft: #fdf1e7;
+    --blue: #1d4ed8;
+    --blue-soft: #eef3ff;
+    --green: #166534;
+    --green-soft: #edf7ee;
+    --amber: #92400e;
+    --amber-soft: #fdf6e3;
+    --violet: #5b21b6;
+    --violet-soft: #f3eeff;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.75 "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 48px 28px 96px; }
+  h1, h2, h3 { line-height: 1.35; letter-spacing: .2px; }
+  h1 { font-size: 34px; margin: 0 0 8px; }
+  h2 { font-size: 24px; margin: 0 0 14px; }
+  h3 { font-size: 17px; margin: 26px 0 8px; }
+  p { margin: 10px 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", monospace;
+    font-size: .88em;
+    background: #f1ede6;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 1px 5px;
+  }
+  .sub { color: var(--ink-2); font-size: 17px; margin-top: 6px; }
+  .meta { color: var(--ink-3); font-size: 13px; margin-top: 14px; }
+  .hero {
+    background: linear-gradient(180deg, #fff 0%, var(--card) 100%);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 30px 32px;
+    box-shadow: 0 1px 2px rgba(31,35,40,.04);
+  }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .badge {
+    font-size: 12.5px; color: var(--ink-2);
+    background: #f4f0e9; border: 1px solid var(--line);
+    border-radius: 999px; padding: 3px 11px;
+  }
+  nav.toc {
+    margin: 26px 0 8px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 6px 22px;
+    font-size: 14px;
+  }
+  nav.toc a { color: var(--ink-2); text-decoration: none; border-bottom: 1px dotted transparent; padding: 3px 0; }
+  nav.toc a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+  nav.toc b { color: var(--ink-3); font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  section { margin-top: 52px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px 24px;
+    margin: 16px 0;
+  }
+  .lead { font-size: 17px; color: var(--ink-2); }
+  .analogy {
+    background: var(--blue-soft);
+    border-left: 4px solid #93b4f5;
+    border-radius: 0 8px 8px 0;
+    padding: 14px 18px;
+    margin: 16px 0;
+  }
+  .analogy b { color: #1e3a8a; }
+  .note {
+    background: var(--amber-soft);
+    border-left: 4px solid #e0b252;
+    border-radius: 0 8px 8px 0;
+    padding: 12px 16px;
+    margin: 14px 0;
+    font-size: 14.5px;
+  }
+  .good {
+    background: var(--green-soft);
+    border-left: 4px solid #7fbf87;
+    border-radius: 0 8px 8px 0;
+    padding: 12px 16px;
+    margin: 14px 0;
+    font-size: 14.5px;
+  }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+  .tier {
+    display: inline-block; font-size: 12px; font-weight: 600;
+    border-radius: 5px; padding: 1px 7px; margin: 0 4px 2px 0;
+    border: 1px solid transparent;
+  }
+  .t1 { background: var(--green-soft); color: var(--green); border-color: #b9dfc0; }
+  .t2 { background: var(--blue-soft); color: #1e40af; border-color: #c3d4fb; }
+  .t3 { background: var(--violet-soft); color: var(--violet); border-color: #ddd0fb; }
+  .t4 { background: #f3f4f6; color: #4b5563; border-color: #d8dbe0; }
+  .t5 { background: var(--amber-soft); color: var(--amber); border-color: #ecd9a8; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin: 14px 0; background: var(--card); }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { background: #f6f2eb; font-weight: 600; color: var(--ink-2); font-size: 13px; letter-spacing: .3px; }
+  tr:last-child td { border-bottom: 0; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  ol.steps { padding-left: 22px; margin: 14px 0; }
+  ol.steps li { margin: 8px 0; }
+  ul.tight { margin: 8px 0; padding-left: 22px; }
+  ul.tight li { margin: 5px 0; }
+  .wire {
+    background: #fcfbf8;
+    border: 1px dashed var(--line-2);
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    font-family: "Cascadia Code", Consolas, monospace;
+    white-space: pre-wrap;
+    line-height: 1.65;
+    overflow-x: auto;
+  }
+  .pipe { display: grid; gap: 10px; margin: 16px 0; }
+  .pipe .row {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    font-size: 14px;
+  }
+  .pipe .box {
+    background: var(--card); border: 1px solid var(--line-2);
+    border-radius: 8px; padding: 7px 12px;
+  }
+  .pipe .arrow { color: var(--ink-3); }
+  .pipe .side {
+    background: var(--accent-soft); border-color: #f0c9ad; color: #7c2d12;
+  }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 16px; font-size: 14.5px; }
+  .kv dt { color: var(--ink-3); }
+  .kv dd { margin: 0; }
+  details {
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 16px; margin: 10px 0;
+  }
+  details summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
+  details[open] summary { color: var(--accent); margin-bottom: 6px; }
+  .q { font-size: 15.5px; margin: 18px 0 6px; }
+  .q b { color: var(--accent); margin-right: 6px; }
+  .small { font-size: 13.5px; color: var(--ink-3); }
+  .flow { font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; color: var(--ink-2); }
+  .src { display: grid; grid-template-columns: 46px 1fr; gap: 10px 14px; align-items: baseline; }
+  .src .n {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 14px;
+  }
+  .footer { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13px; }
+  a { color: var(--blue); }
+  @media print {
+    body { background: #fff; }
+    .wrap { max-width: none; padding: 0; }
+    section { break-inside: avoid; }
+    nav.toc { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>技能洞察 <span style="font-weight:400;color:var(--ink-3);font-size:20px">Skill Insight</span></h1>
+  <p class="sub">把 DeepSeek Harness 会话日志里「技能目录曝光 → 模型触发 → 加载结果」的碎片，整理成一个可以四层下钻的事实页面。</p>
+  <p class="meta">版本 0.1.0 · 随包发布 16 个文件 / 196,455 字节（本说明书不计入包内）· 80 条测试 · 只读日志，不写会话历史 · 本机 DSH 0.2.1-rc.5</p>
+  <div class="badges">
+    <span class="badge">不改 Harness 核心</span>
+    <span class="badge">不追加事件类型</span>
+    <span class="badge">证据分档</span>
+    <span class="badge">四层下钻</span>
+    <span class="badge">可卸载</span>
+  </div>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <a href="#s0"><b>00</b>30 秒看懂</a>
+  <a href="#s1"><b>01</b>它解决什么困惑</a>
+  <a href="#s2"><b>02</b>一个借书处的比喻</a>
+  <a href="#s3"><b>03</b>四层页面</a>
+  <a href="#s4"><b>04</b>数据从哪来</a>
+  <a href="#s5"><b>05</b>一条记录的一生</a>
+  <a href="#s6"><b>06</b>十一条关键规则</a>
+  <a href="#s7"><b>07</b>口径对照表</a>
+  <a href="#s8"><b>08</b>源码地图</a>
+  <a href="#s9"><b>09</b>已知限制</a>
+  <a href="#s10"><b>10</b>安装、回滚、接口</a>
+  <a href="#s11"><b>11</b>自测六题</a>
+  <a href="#s12"><b>12</b>术语对照</a>
+</nav>
+
+<!-- ============================================================ -->
+<section id="s0">
+  <h2><span style="color:var(--ink-3);font-size:17px">00</span> 30 秒看懂</h2>
+  <div class="card">
+    <p class="lead">你在 DSH 里装了技能，也看到过「技能被加载了」的提示，但你说不清三件事：<b>哪些技能只是被列出来、从来没被用过；用过的那些，是在什么处境下被用的；用完到底发生了什么。</b></p>
+    <p>这个插件把这三点变成三个可以点开的问题：</p>
+    <ol class="steps">
+      <li><b>总共发生了什么</b>——一段时间内，有多少会话曝光了目录、触发了几次、失败几次、趋势与分布如何。</li>
+      <li><b>某个技能怎么样</b>——它被曝光过多少次、触发率多少、注入多少字、失败与重复多不多、和谁一起出现。</li>
+      <li><b>某次使用到底长什么样</b>——触发当时在做什么、注入了什么、之后有哪些动作、是否被压缩出上下文、证据是哪一档。</li>
+    </ol>
+    <p style="margin-bottom:0">它只做「把已经发生的事实摆出来」，<b>不评分、不排序优劣、不猜模型心里怎么想</b>。</p>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="s1">
+  <h2><span style="color:var(--ink-3);font-size:17px">01</span> 它解决什么困惑</h2>
+  <div class="cols">
+    <div class="card">
+      <h3 style="margin-top:0">没有它的时候</h3>
+      <ul class="tight">
+        <li>「这个技能到底有没有被用过？」——只能翻一个 9.7MB 的压缩日志。</li>
+        <li>「用了之后有用吗？」——容易把「加载了」误当成「起作用了」。</li>
+        <li>「为什么这个技能从没出现？」——不知道它是没被曝光，还是曝光了但没被选中。</li>
+        <li>「这次任务算成功吗？」——日志没有成功/失败字段，只有事件。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">有了它之后</h3>
+      <ul class="tight">
+        <li>每个数字都能点回到具体会话、具体轮次、具体事件序号。</li>
+        <li>「加载成功」与「之后有可见动作」被拆成两件事。</li>
+        <li>「候选但未触发」单独成榜，用来判断是目录写法的问题还是模型选择的问题。</li>
+        <li>每条结论旁边标着证据档：看到的、推出来的、还是根本看不到。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="s2">
+  <h2><span style="color:var(--ink-3);font-size:17px">02</span> 一个借书处的比喻</h2>
+  <p class="lead">把一次会话想成一个人在图书馆干活的一整天。这个插件就是门口的登记簿 + 桌上的复印记录。</p>
+
+  <div class="analogy">
+    <p style="margin-top:0"><b>目录（catalog）＝ 前台贴的工具清单。</b>馆员不会每分钟重贴；只有清单内容变了才重贴一次，而且一贴就是<b>整张新表</b>（替换旧表，不是打补丁）。所以「贴了几次」本身就是信息：贴得频繁说明技能在变。</p>
+    <p><b>曝光（exposure）＝ 这张清单在他眼前出现过。</b>只要当天贴过，这个技能就算「被看见过」，不代表他伸手。</p>
+    <p><b>触发（trigger）＝ 他填了借单。</b>两种情况：模型自己决定借（调 <code>skill</code> 工具），或者老板直接说「把《X》拿来」（你输入 <code>/x</code>）。</p>
+    <p><b>加载（load）＝ 说明书被复印一份，放到他桌上。</b>复印件有字数、有耗时、可能失败（柜子里没有）。</p>
+    <p><b>使用实例（instance）＝ 从借出到下班这一段。</b>插件把「借单 → 复印件 → 当天剩下的动作 → 下班」打包成一条记录。</p>
+    <p style="margin-bottom:0"><b>压缩（compaction）＝ 桌子放不下了，把旧纸换成摘要。</b>插件能指出某份复印件在哪一刻被收走。</p>
+  </div>
+
+  <div class="note">
+    <b>比喻的边界：</b>登记簿只能证明「复印件放到了桌上」，<b>证明不了「他读了几页、读懂了没有、有没有用上」</b>。这正是插件坚持分证据档的原因——不把「看见」说成「起作用」。
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="s3">
+  <h2><span style="color:var(--ink-3);font-size:17px">03</span> 四层页面：从全景到一次呼吸</h2>
+  <p class="lead">页面是「总览 → 技能 → 会话 → 单次实例」的洋葱结构。每一层只回答一个问题，点进去才看下一层。</p>
+
+  <h3>第 1 层 · 总览（Overview）</h3>
+  <p>回答：<b>这段时间整体发生了什么？</b></p>
+  <div class="wire">┌ 筛选：时间范围 / 项目 / 是否排除子会话 ────────────────┐
+│ 第一屏只放 4 个数：有技能活动的会话 · 技能数 · 加载 · 触发率 │
+│   （触发率写成「分子 ÷ 分母」，不写百分比孤零零一个数）    │
+│ ▸ 更多数字（默认收起）：用户显式 · 失败 · 重复 · 目录消息  │
+│    · 重发 · 目录字符 · 失败率                             │
+├ 趋势（按周）：每周会话数 / 加载次数（条形图按加载量排）───┤
+├ 排行榜：最常加载 Top10 · 候选未触发 Top20 ──────────────┤
+├ ▸ 阶段分布 / 任务类型（推定，默认收起）                  │
+│     标题旁写明「N 个会话中 M 个置信度为低」              │
+└ 一段文字总结（模板生成，数字都能对回上面）───────────────┘</div>
+  <p class="small">「候选未触发」是这层最有用的东西：它把「目录里明明有、却一次没被选」的技能单独列出来，而不是混在总加载数里。</p>
+  <p class="small">为什么默认收起：任务阶段和任务类型不是日志里的字段，是规则推出来的（见 06 节第 8 条）。真实日志里「不确定」和「代码审查」会占掉一半以上，第一眼看到它反而会误以为结论很硬。收起来、标上「推定」、旁边给出低置信度占比，才不至于把猜测当成读数。</p>
+
+  <h3>第 2 层 · 技能列表与单技能画像</h3>
+  <p>回答：<b>这个技能被看见多少、被选多少、代价多大、和谁一起出现？</b></p>
+  <div class="wire">列表：技能 · 来源 · 曝光会话 · 触发会话 · 加载 · 失败 · 重复 · 触发率
+  ☑ 只看加载过的（N / M）  ← 默认勾选，避免整页都是 0（本机实测：97 行里只有 14 行加载过）
+──────────────────────────────────────────────────────────
+点进「单技能」：
+  抬头：名称 / 描述 / 证据档 / 来源
+  KPI：曝光会话 · 触发会话 · 加载 · 失败 · 触发率
+       注入字符均值 · 注入 token 均值（估算）
+  卡片：实例（最多 200 条，可点进第 4 层）
+        共同出现：同会话一起加载过的其他技能（只说明同现，不是因果）
+        按周趋势：曝光与加载
+        证据档说明：三句话分别标「直接记录 / 推定 / 不可观察」</div>
+  <p class="small">「来源」列有两种来源：从注入内容的资源头读到（直接记录），或从路径前缀推出来（标「推定」）。从没被加载过的技能没有路径可推，显示「未加载过，来源未记录」，不硬凑一个值。</p>
+  <p class="small">内容哈希（版本）在这页不单列，但在第 4 层的「加载」段里逐次显示：同一个技能改过几次，看哈希变没变就知道。</p>
+
+  <h3>第 3 层 · 会话列表与单会话</h3>
+  <p>回答：<b>这一次任务里，技能是怎么被卷进来的？</b></p>
+  <div class="wire">会话行：会话（标题）· 项目 · 轮次 · 加载 · 失败
+        目录消息（版本数）· 任务类型（置信度）· 来源（主会话 / 子会话）
+  ☑ 只看加载过技能的（N / M）  ← 默认勾选（本机实测：264 行里只有 30 行有技能活动）
+──────────────────────────────────────────────────────────
+单会话页：
+  抬头：标题 · 子会话徽章 · 项目目录 · 创建时间
+  ⚠ 采集提示条（历史会话才有，见下）
+  一句话总结：本会话共 N 轮，M 个技能被加载 K 次（失败 F 次）（模板句）
+  KPI：轮次 · 加载 · 用户显式 · 失败 · 目录消息 · 重复
+  共同时间轴：目录 v1…vn · 触发 · 加载 · 压缩 · 文件（最近 200 条）
+  实例列表：每次加载一行（失败 / 重复带徽章），点进第 4 层
+  空白区间：第 a–b 轮没有任何技能活动
+  底部：在会话视图打开 · 导出本会话 JSON</div>
+
+  <h3>第 4 层 · 单次使用实例</h3>
+  <p>回答：<b>这一次加载，前后到底发生了什么？</b>页面固定五段，对应产品稿里的「触发背景 / 内容进入 / 参与过程 / 作用位置 / 观测结论」，但用了更短的名字。</p>
+  <p class="small">这一层的表格有<b>三列</b>：项 / 值 / 证据。证据是<b>逐行</b>标的，不是整段一个档——同一段里「注入字符」是直接记录，「来源」可能是推定，「后续文件」可能是不可观察，混成一个标签就会把推定说成事实。</p>
+  <table>
+    <tr><th style="width:100px">段落</th><th>内容</th><th style="width:150px">证据档</th></tr>
+    <tr><td>触发</td><td>哪个技能、模型调用还是用户 <code>/名字</code>、参数原文、调用事件号</td><td><span class="tier t1">直接记录</span></td></tr>
+    <tr><td>加载</td><td>结果事件号、成功/失败、注入字符、耗时、内容哈希、来源/provider、路径</td><td><span class="tier t1">直接记录</span>（采集补齐的字段标「采集」；来源从路径推出来的标「推定」）</td></tr>
+    <tr><td>当时</td><td>第几轮、计划模式开/关、当时待办、触发前一条用户消息、前一条助手文本</td><td><span class="tier t1">直接记录</span>；计划模式缺失时写「不可获得」并在值里说明原因</td></tr>
+    <tr><td>后续</td><td>下一条助手文本（带事件号）、后续工具（按次数压缩，如 <code>ops_bash ×7</code>）、改到的文件、跨轮续用的工具、是否被压缩</td><td><span class="tier t2">关联行为</span>；文件清单不可观察时标「不可观察」</td></tr>
+    <tr><td>证据链</td><td>调用/结果事件的精确定位（文件名 + 序号）、实例窗口起止、备注</td><td><span class="tier t1">直接记录</span></td></tr>
+  </table>
+  <p class="small">「触发背景」＝触发 + 当时；「内容进入」＝加载；「参与过程」＝后续；「作用位置」＝当时里的轮次 + 后续里的压缩；「观测结论」＝顶部模板句 + 证据链。为什么把「后续」单列成关联行为：同一窗口里先后发生，不等于技能造成了它。</p>
+  <p class="small">表格下面还有一张「这一页的数字怎么来的」卡片，把每一档证据的判定理由逐条写出来（例如「来源：注入内容的资源头里写了 Base directory，直接读到」）。</p>
+  <p class="small">「无可见活动」不是「没用」：它只表示加载成功后、本轮结束前，日志里没有新的工具调用或助手文字。模型可能在内部用了它，也可能完全没用——这两种情况日志分不开，所以插件不下判断。</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="s4">
+  <h2><span style="color:var(--ink-3);font-size:17px">04</span> 数据从哪来：三条水管，一个水池</h2>
+  <p class="lead">插件不是「监听模型」，而是读三种已经存在的痕迹，再按固定优先级合并。</p>
+
+  <div class="src">
+    <span class="n">1</span>
+    <div>
+      <b>会话日志（历史，主力）</b>
+      <p class="small" style="margin:4px 0 0"><code>~/.dsh/sessions/&lt;项目目录&gt;/&lt;会话 ID&gt;/session.v4.jsonl.zstd</code>。每个文件是「多帧 zstd 拼接」：每追加一次就多一帧，普通的 <code>zstdDecompressSync</code> 只解第一帧，必须按魔数 <code>28 b5 2f fd</code> 逐帧解。文件首行是会话头（id / cwd / 创建时间 / 父会话），后面是事件流。</p>
+    </div>
+    <span class="n">2</span>
+    <div>
+      <b>实时采集（装插件之后，补历史没有的细节）</b>
+      <p class="small" style="margin:4px 0 0">插件旁路监听宿主广播的 <code>session/event</code>，把每一次会话事件压成一行写进自己的 <code>capture/&lt;会话&gt;.jsonl</code>：技能相关事件带细节，其余只留工具名与序号。<b>只读事件、只写自己的文件</b>，绝不向会话日志追加任何东西。它比历史日志多知道两样：这个技能来自哪个 provider / 路径 / frontmatter 里的版本号；以及某一轮到底改了哪些文件。</p>
+    </div>
+    <span class="n">3</span>
+    <div>
+      <b>注册表快照（元数据的官方来源）</b>
+      <p class="small" style="margin:4px 0 0">从宿主的技能注册表取每个技能的 <code>source / provider / path / 调用策略</code>；目录消息里只有名字和描述，这些字段历史日志根本没有，只能靠快照或从路径反推。</p>
+    </div>
+  </div>
+
+  <div class="good">
+    <b>合并优先级（冲突时谁说话）：</b>采集文件 &gt; 会话日志 &gt; 路径推断；注册表快照覆盖 source/provider，但不覆盖「这一次加载实际注入的字符数」——那个只认日志里的真实结果。
+  </div>
+
+  <p>另外两类痕迹也被用上，但只做旁证：</p>
+  <ul class="tight">
+    <li><b>压缩事件</b>（<code>compaction/summary|prune</code>）：给出被替换掉的序号集合 <code>shadowedSeqs</code>。某个加载事件的序号落在里面，就说明它后来被压出上下文——这是「作用位置」的硬证据。</li>
+    <li><b>文件变更事件</b>（<code>workspace/changes</code>）：加载之后这一轮改过哪些文件，用来支撑「参与过程」。<b>这里有个陷阱</b>：事件体里其实只有 <code>{turn}</code>，文件清单存在宿主进程的内存里，得当场调 <code>ctx.workspaceChanges.summary(sessionId, seq)</code> 才拿得到。所以装插件之前的会话，这个字段永远补不回来——页面上如实写「当时未安装插件」，而不是写「无」。</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section id="s5">
+  <h2><span style="color:var(--ink-3);font-size:17px">05</span> 一条记录的一生</h2>
+  <p class="lead">从磁盘上的压缩字节，到你屏幕上的一行字，中间固定十二步。每一步都可以单独测。</p>
+
+  <div class="pipe">
+    <div class="row"><span class="box">① 找日志</span><span class="arrow">→</span><span class="box">② 逐帧解压</span><span class="arrow">→</span><span class="box">③ 行转 JSON</span><span class="arrow">→</span><span class="box">④ 拆会话头</span></div>
+    <div class="row"><span class="arrow" style="visibility:hidden">→</span></div>
+    <div class="row"><span class="box">⑤ 事件分桶</span><span class="arrow">→</span><span class="box">⑥ 目录哈希/版本</span><span class="arrow">→</span><span class="box">⑦ 组装实例窗口</span></div>
+    <div class="row"><span class="arrow" style="visibility:hidden">→</span></div>
+    <div class="row"><span class="box side">⑧ 合并采集文件</span><span class="arrow">→</span><span class="box">⑨ 瘦身落盘</span><span class="arrow">→</span><span class="box">⑩ 聚合清单</span><span class="arrow">→</span><span class="box">⑪ HTTP</span><span class="arrow">→</span><span class="box">⑫ 页面</span></div>
+  </div>
+
+  <ol class="steps">
+    <li><b>找日志。</b>递归扫 <code>~/.dsh/sessions</code>，只认文件名 <code>session.v4.jsonl.zstd</code>；按修改时间升序，只取最近 N 份（默认 5000）。旧的不是删掉，只是这轮不索引。</li>
+    <li><b>逐帧解压。</b>找不到魔数才整块交给 zstd；单帧坏掉只加 <code>failedFrames</code> 计数，不拖死整个会话。</li>
+    <li><b>行转 JSON。</b>最后一行常常只写了一半（宿主还在写），坏行计数、跳过。</li>
+    <li><b>拆会话头。</b>第一行 <code>{"type":"session",...}</code> 是头；没有就用目录名兜底，事件照收。</li>
+    <li><b>事件分桶。</b>目录消息、用户显式调用、<code>skill</code> 工具调用与结果、助手消息（带 token 用量）、压缩、文件变更、计划模式、待办、标题。</li>
+    <li><b>目录哈希与版本。</b>把「名字 + 描述」排序后算 sha256；内容没变，重发也不算新版本。这是判断「技能描述改没改」的唯一可靠办法。</li>
+    <li><b>组装实例窗口。</b>从 <code>tool/call</code> 起，到 <code>tool/result</code>，再到同一轮结束；用户 <code>/名字</code> 的调用以那条用户消息为起点。</li>
+    <li><b>合并采集文件。</b>按序号补日志缺的目录/调用；按 callId 给加载结果补 source / provider / 路径 / 耗时 / 字符数。历史会话没有采集文件时，这一步什么也不做。</li>
+    <li><b>瘦身落盘。</b>每会话一个 <code>sessions/&lt;id&gt;.json</code>：保留判定所需的摘要（截断长文本），丢掉大段正文，避免数据目录膨胀。</li>
+    <li><b>聚合清单。</b><code>manifest.json</code>：按技能名累计曝光、触发、失败、重复、字符、token、耗时、版本；按会话存一行供筛选和列表。</li>
+    <li><b>HTTP。</b>前缀 <code>/api/dsh-skill-review</code> 下 12 个接口（9 个读 + 3 个动作）；索引没就绪时数据接口统一回 503，而不是空数据。</li>
+    <li><b>页面。</b>Web 端一个独立面板 + 侧栏图标；用 hash 路由，刷新页面停在原处；索引中每 2 秒问一次进度。</li>
+  </ol>
+</section>
+
+<!-- ============================================================ -->
+<section id="s6">
+  <h2><span style="color:var(--ink-3);font-size:17px">06</span> 十一条关键规则</h2>
+  <p class="lead">这十条决定了「页面上的数字为什么是这个数」。看源码前先记这十条，能少一半困惑。</p>
+
+  <div class="card">
+    <h3 style="margin-top:0">1. 触发率的分母是「目录曝光会话」，不是「所有会话」</h3>
+    <p>某个技能在 10 个会话的目录里出现过，其中 2 个会话真的加载了它 → 触发率 <b>2/10</b>，不是 3/10（3 次加载可能全在 2 个会话里）。分母为 0（从没进过目录、只被 <code>/名字</code> 直接加载）时显示「不可获得」，不显示 0%。</p>
+
+    <h3>2. 失败 = 结果事件带错误，不是「没看到效果」</h3>
+    <p><code>tool/result</code> 上有 <code>error</code> 才算失败（技能不存在、内容不可读等）。加载成功但之后没有动作，是「无可见活动」，两者分开统计。</p>
+
+    <h3>3. 重复 = 同一会话里第二次及以后加载同一个技能</h3>
+    <p>另有「注入重复」：这次要注入的内容已经在上下文里（内容哈希相同）——它更接近浪费，所以单独一列。</p>
+
+    <h3>4. 实例窗口到「这一轮结束」为止</h3>
+    <p>不是到下一个技能加载，也不是到整个会话结束。所以同一轮里先后加载两个技能时，两条实例的「后续」窗口会重叠：后发生的同一个动作可能同时记在两条实例里——这是共享上下文的结果，不是重复计算。</p>
+
+    <h3>5. 作用位置靠「触发那一刻的状态」，不靠事后回看</h3>
+    <p>插件按事件序号回放，取触发之前最后一次计划模式与待办写入；实例展示的是<b>那一刻</b>的状态，而不是会话结束时被覆盖后的状态。</p>
+
+    <h3>6. 「被压缩」是可以精确判定的</h3>
+    <p>压缩事件给出被替换的序号集合；加载事件的序号在其中，就标注「已被压缩出上下文」。这只说明上下文结构变了，不说明技能没用。</p>
+
+    <h3>7. 上下文开销分两种口径</h3>
+    <p><b>字符数</b>是直接记录（日志里就有）；<b>token</b> 是估算：优先用宿主的 token 估算器量一遍，拿不到就按「字符数 ÷ 4」兜底，并标 <span class="tier t5">估算</span>。两者都不假装精确。</p>
+
+    <h3>8. 任务类型与任务阶段是「推定」，且带置信度</h3>
+    <p>DSH 日志里没有「任务类型」字段，也几乎不产生计划模式事件。插件只能用技能名、工具名、用户原话里的关键词做规则分类，输出高/中/低置信度，并在页面上明写「推定」。<b>它可以被质疑，不能被当成事实。</b></p>
+
+    <h3>9. 子会话算进父任务，但必须标注</h3>
+    <p>子会话头里有 <code>origin: "subagent"</code> 和父会话 ID。默认把它算在同一个任务里，同时在行上标「子会话」，并在筛选里提供「排除子会话」开关——否则多智能体任务的总量会被重复放大。</p>
+
+    <h3>10. 不写因果，不还原推理</h3>
+    <p>所有模板句禁用「导致 / 带来 / 促成 / 因为 / 所以 / 证明 / 说明 / 显著提升」。插件只能说「之后出现了什么」，不能说「因此产生了什么」。模型的隐藏推理过程不在日志里，也不在页面里。</p>
+
+    <h3>11. 三种「空」必须分开写</h3>
+    <p>一个格子空着，可能是三件完全不同的事，混成一句「不可获得」就是把信息抹掉了：</p>
+    <table>
+      <thead><tr><th style="width:190px">写什么</th><th>什么时候</th><th>例子</th></tr></thead>
+      <tbody>
+        <tr><td><b>不可观察</b></td><td>日志里根本没有这类事件，谁来都看不到</td><td>模型读完技能内容后想了什么</td></tr>
+        <tr><td><b>当时未安装插件</b></td><td>这类信息只有旁路采集才拿得到，而这个会话发生在安装之前</td><td>某轮改了哪些文件（清单只在宿主内存里）</td></tr>
+        <tr><td><b>不可获得</b></td><td>采集当时是开着的，但这一次确实没记到</td><td>采集开着，这次加载却没有对应的采集行</td></tr>
+      </tbody>
+    </table>
+    <p>页面上还有第四种提示：会话页顶部的说明条——「本会话发生在插件安装之前：只有旁路采集才能拿到的字段（例如改动文件清单）显示为「当时未安装插件」。」它只在历史会话出现，装上插件之后的新会话不会看到。</p>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="s7">
+  <h2><span style="color:var(--ink-3);font-size:17px">07</span> 口径对照表</h2>
+  <p class="lead">页面上的每个比率都必须是「分子 ÷ 分母」，且两者都写在旁边。缺数据时写「不可获得」，绝不写 0。</p>
+  <table>
+    <thead>
+      <tr><th style="width:120px">指标</th><th style="width:150px">分子</th><th style="width:170px">分母</th><th>证据档</th><th style="width:150px">缺数据时</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>触发率</td><td>目录内触发会话数</td><td>目录曝光会话数</td><td><span class="tier t1">直接记录</span></td><td>不可获得</td></tr>
+      <tr><td>失败率</td><td>失败结果数</td><td>全部加载结果数</td><td><span class="tier t1">直接记录</span></td><td>不可获得</td></tr>
+      <tr><td>重复加载</td><td>同会话中第 2 次及以后</td><td>—（计数）</td><td><span class="tier t1">直接记录</span></td><td>0 是真实值</td></tr>
+      <tr><td>注入重复</td><td>内容已在上下文的次数</td><td>—（计数）</td><td><span class="tier t1">直接记录</span></td><td>0 是真实值</td></tr>
+      <tr><td>无可见活动</td><td>加载成功但本轮无动作</td><td>成功的加载数</td><td><span class="tier t1">直接记录</span></td><td>不可获得</td></tr>
+      <tr><td>注入字符</td><td>结果正文长度</td><td>—（均值/合计）</td><td><span class="tier t1">直接记录</span></td><td>不可获得</td></tr>
+      <tr><td>注入 token</td><td>估算器或字符÷4</td><td>—（均值）</td><td><span class="tier t5">估算</span></td><td>不可获得</td></tr>
+      <tr><td>加载耗时</td><td>结果时间 − 调用时间</td><td>—（均值）</td><td><span class="tier t1">直接记录</span></td><td>不可获得</td></tr>
+      <tr><td>任务类型</td><td colspan="2">规则分类（技能名/工具名/原话）</td><td><span class="tier t3">推定</span></td><td>未分类</td></tr>
+      <tr><td>任务阶段</td><td colspan="2">规则分类（计划/待办/工具序列）</td><td><span class="tier t3">推定</span></td><td>未分类</td></tr>
+      <tr><td>来源/作用域</td><td colspan="2">注入内容里的资源头 → 注册表快照 → 路径前缀</td><td><span class="tier t1">直接记录</span> / <span class="tier t3">推定</span></td><td>不可获得</td></tr>
+      <tr><td>版本</td><td colspan="2">注入内容 sha256（有 version 字段才显示它）</td><td><span class="tier t1">直接记录</span></td><td>不可获得</td></tr>
+      <tr><td>作用位置</td><td colspan="2">轮次/步骤 + 压缩序号集合</td><td><span class="tier t3">推定</span></td><td>不可获得</td></tr>
+      <tr><td>模型是否读完</td><td colspan="2">日志不记录</td><td><span class="tier t4">不可观察</span></td><td>永远不可获得</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>为什么这么执着于分母：</b>「加载 3 次」本身没有意义。3 次可能来自 3 个不同会话（常见），也可能全来自同一个会话的重复（浪费）。不写分母，读者无法判断是哪种。</div>
+</section>
+
+<!-- ============================================================ -->
+<section id="s8">
+  <h2><span style="color:var(--ink-3);font-size:17px">08</span> 源码地图：16 个文件各干什么</h2>
+  <p class="lead">没有构建步骤：host 端是原生 ESM，client 端是一个手写的模块加载器工厂。想读懂，按下面的顺序读，注释密度已经调高。</p>
+
+  <table>
+    <thead><tr><th style="width:180px">文件</th><th style="width:80px">行数</th><th>职责</th></tr></thead>
+    <tbody>
+      <tr><td><code>package.json</code></td><td>—</td><td>元数据：bundle 补丁、Web 端入口 <code>./client</code>、引擎版本约束</td></tr>
+      <tr><td><code>cordis.patch.yml</code></td><td>—</td><td>只有一条 <code>insert</code>：把插件挂进宿主组合</td></tr>
+      <tr><td><code>index.js</code></td><td>239</td><td>宿主入口：读配置、建目录、启动索引、注册 HTTP、挂采集监听、定时刷新</td></tr>
+      <tr><td><code>client.js</code></td><td>1010</td><td>Web 入口：模块加载器工厂、12 条接口调用、7 个视图、hash 路由、双语字典、样式</td></tr>
+      <tr><td><code>lib/config.js</code></td><td>100</td><td>手写配置归一化（不依赖 schemastery）：默认值、布尔/数字/路径解析</td></tr>
+      <tr><td><code>lib/fsx.js</code></td><td>93</td><td>最薄的文件工具：原子写、按行追加、安全读目录</td></tr>
+      <tr><td><code>lib/logfile.js</code></td><td>170</td><td>日志物理层：逐帧解压、坏行容忍、列文件（只读）</td></tr>
+      <tr><td><code>lib/parse.js</code></td><td>763</td><td>业务解析：分桶、目录哈希、实例窗口、时间线、空白区间、重复判定</td></tr>
+      <tr><td><code>lib/registry.js</code></td><td>76</td><td>技能注册表快照：取 source/provider/path，失败返回空快照不抛错</td></tr>
+      <tr><td><code>lib/capture.js</code></td><td>376</td><td>实时旁路采集：一行一事件、序号去重、512KB 降级、正文不落盘</td></tr>
+      <tr><td><code>lib/indexer.js</code></td><td>596</td><td>索引管线：增量签名、逐会话产物、瘦身、合并采集、任务状态机</td></tr>
+      <tr><td><code>lib/metrics.js</code></td><td>252</td><td>聚合层：会话行、按技能聚合、全局总计</td></tr>
+      <tr><td><code>lib/classify.js</code></td><td>185</td><td>推定层：11 类任务 × 6 个阶段，规则打分 + 置信度</td></tr>
+      <tr><td><code>lib/summarize.js</code></td><td>125</td><td>模板叙述：四段总结、五段实例句、禁词检查、比率格式化</td></tr>
+      <tr><td><code>lib/api.js</code></td><td>859</td><td>HTTP 层：12 个接口（9 个读 + 3 个动作）、筛选、错误体、导出</td></tr>
+      <tr><td><code>lib/ai.js</code></td><td>103</td><td>AI 归纳的闸门与缓存（当前只到闸门，没有接线模型）</td></tr>
+    </tbody>
+  </table>
+
+  <div class="card">
+    <h3 style="margin-top:0">推荐阅读顺序</h3>
+    <ol class="steps">
+      <li><code>index.js</code>：先看一个插件是怎么被装起来、怎么把四件事串起来的。</li>
+      <li><code>lib/api.js</code> 的路由表：看页面能问哪些问题。</li>
+      <li><code>lib/indexer.js</code> 的 <code>runJob</code>：看「一次刷新」到底做了什么。</li>
+      <li><code>lib/parse.js</code> 的 <code>buildInstances</code>：这是全项目最核心的 40 行，实例窗口和五段证据都从这里长出来。</li>
+      <li><code>lib/metrics.js</code> + <code>lib/classify.js</code>：看数字怎么聚合、推定怎么产生。</li>
+      <li><code>client.js</code>：最后看界面；它只是把前五步的结果排版。</li>
+    </ol>
+    <p class="small" style="margin-bottom:0">每个文件头都写了「这个文件只负责什么、不负责什么」；关键函数上方写了「为什么这么写」。如果注释和代码不一致，以代码为准并把它当缺陷。</p>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="s9">
+  <h2><span style="color:var(--ink-3);font-size:17px">09</span> 已知限制（先说清楚，免得误会）</h2>
+  <div class="card">
+    <ul class="tight">
+      <li><b>AI 归纳没有接线。</b>设置页能看到开关与模型选择，但宿主没有一次性补全接口；当前只有模板总结。开关打开会返回「不可用」，不伪造模型输出。</li>
+      <li><b>真实日志里几乎没有计划模式事件。</b>本机 260 多份日志里 <code>plan/mode</code> 数量为 0，所以阶段分类主要靠待办写入和工具序列；页面标「推定」，置信度会偏低。</li>
+      <li><b>改动文件清单只能从现在开始记。</b><code>workspace/changes</code> 事件体里只有轮次，文件清单在宿主内存里；插件必须当场调 <code>ctx.workspaceChanges.summary()</code> 才拿得到。装插件之前的会话，这个字段永远补不回来，页面如实写「当时未安装插件」。</li>
+      <li><b>历史会话没有采集文件。</b>来源、作用域、版本只能从资源头路径和内容哈希反推；没被加载过的技能连路径都没有，显示「未加载过，来源未记录」。</li>
+      <li><b>采集是逐事件一行。</b>不含正文，但千步会话约 1MB；数据目录目前没有自动清理，长期使用需要留意体积。</li>
+      <li><b>单技能页最多渲染 200 条实例。</b>这是页面可读性上限，不是数据丢失；筛选后仍可下钻。</li>
+      <li><b>只做 Web 端。</b>需要宿主 0.2.0-rc.2 及以上；面板与侧栏图标只出现在 Web GUI。</li>
+      <li><b>实例会保存 400 字摘录。</b>触发前的用户原话与助手文字会截断后存进本地数据目录；不出机器，但属于内容副本，介意可删数据目录。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="s10">
+  <h2><span style="color:var(--ink-3);font-size:17px">10</span> 安装、回滚、接口</h2>
+
+  <h3>安装（管理员在 GUI 里执行一次）</h3>
+  <p>用 Plugin Manager 的 <code>install_bundle</code>，参数是本目录的绝对路径：</p>
+  <div class="wire">C:/proj/demo-repo</div>
+  <p>它会在 profile 目录执行 <code>pnpm add &lt;该路径&gt;</code>，读取包内的 <code>dsh.bundle.patch</code> 并热加载；包名同时进入 profile 的 <code>dsh.profile.bundles</code> 列表。装完侧栏出现「技能洞察」图标。</p>
+
+  <h3>回滚（用管理接口，别手改补丁）</h3>
+  <ol class="steps">
+    <li><b>优先用 Plugin Manager 的 <code>remove_bundle</code>。</b>它会先把包从 profile 的 <code>dsh.profile.bundles</code> 里取消选中并热卸载，再执行 <code>pnpm remove dsh-skill-review</code>——顺序不能反，否则运行中的 bundle 会被判定为 <code>bundle-in-use</code>。</li>
+    <li><b>没有热载能力时</b>（例如宿主没装 HMR 插件）：先禁用该 bundle，<b>重启宿主</b>，再执行移除。</li>
+    <li><b>手动兜底：</b>从 profile 的 <code>package.json</code> 里删掉 <code>dsh.profile.bundles</code> 中的 <code>dsh-skill-review</code> 与依赖项，重启 Web 宿主，确认侧栏图标消失。数据目录 <code>~/.dsh/skill-review</code> 可保留，也可删。</li>
+  </ol>
+
+  <h3>开发时改前端</h3>
+  <p>改 <code>client.js</code> 后不需要重启：调一次 <code>POST /api/dsh-skill-review/dev/rebuild</code>，插件会请宿主重新发布客户端 bundle，刷新页面即可。</p>
+
+  <h3>接口一览（前缀 <code>/api/dsh-skill-review</code>）</h3>
+  <table>
+    <thead><tr><th style="width:210px">接口</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /status</code></td><td>索引状态、会话数、最后刷新、采集与 AI 开关</td></tr>
+      <tr><td><code>POST /refresh</code></td><td>触发一次索引（可全量/增量），返回 job id</td></tr>
+      <tr><td><code>GET /job?id=</code></td><td>轮询索引进度</td></tr>
+      <tr><td><code>GET /overview</code></td><td>第 1 层：KPI、趋势、分布、排行、总结；支持 from/to/project/excludeSubagents</td></tr>
+      <tr><td><code>GET /skills</code></td><td>技能列表；支持 sort/q/source/touched/untouched</td></tr>
+      <tr><td><code>GET /skill?name=</code></td><td>第 2 层：单技能画像、实例（≤200）、共同出现、趋势、证据</td></tr>
+      <tr><td><code>GET /sessions</code></td><td>会话列表（与扫描器同口径的行）</td></tr>
+      <tr><td><code>GET /session?id=</code></td><td>第 3 层：单会话总览、时间轴、空白区间、实例列表</td></tr>
+      <tr><td><code>GET /instance?session=&amp;id=</code></td><td>第 4 层：五段证据</td></tr>
+      <tr><td><code>POST /ai/summarize</code></td><td>AI 归纳入口（当前返回 503 <code>ai_unavailable</code>）</td></tr>
+      <tr><td><code>GET /export</code></td><td>导出当前索引的会话清单（JSON，带附件头）</td></tr>
+      <tr><td><code>POST /dev/rebuild</code></td><td>重新发布客户端 bundle（仅开发用）</td></tr>
+    </tbody>
+  </table>
+  <p class="small">所有错误统一 <code>{"error":{"code","message"}}</code>；索引未就绪时数据接口回 <code>503 {"state":"indexing"}</code>，而不是返回空列表。</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="s11">
+  <h2><span style="color:var(--ink-3);font-size:17px">11</span> 自测六题</h2>
+  <p class="lead">先自己答，再展开对照。六题都答对，说明页面上的数字你不会读错。</p>
+
+  <p class="q"><b>Q1.</b> 某技能在 10 个会话的目录里出现过，一共被加载 3 次，分布在 2 个会话里。触发率是多少？</p>
+  <details>
+    <summary>展开答案</summary>
+    <p><b>2/10 = 20%</b>。分母是「见过目录的会话」，分子是「真的加载过它的会话」；加载次数是 3，但会话只有 2 个。如果写成 3/10，就把「同一会话重复加载」重复计成了不同会话。</p>
+  </details>
+
+  <p class="q"><b>Q2.</b> 一次加载成功，结果里没错误，但这一轮之后既没有工具调用，也没有助手文字。页面会怎么显示？它说明技能没用吗？</p>
+  <details>
+    <summary>展开答案</summary>
+    <p>显示「<b>无可见活动</b>」，归在「加载成功」里，不算失败。它<b>不能</b>说明技能没用——只说明在这一轮结束前，日志里没有新的可见动作。模型可能内部用了但没输出，也可能确实没用，日志分不开。</p>
+  </details>
+
+  <p class="q"><b>Q3.</b> 单技能页显示「注入 token 均值 9,135」，这个数能当精确值引用吗？</p>
+  <details>
+    <summary>展开答案</summary>
+    <p><b>不能。</b>它优先来自宿主的估算器，拿不到时按「字符数 ÷ 4」兜底，页面上标着 <span class="tier t5">估算</span>。字符数是精确的（日志里有），token 不是。引用时写「约 9,100」，并注明估算口径。</p>
+  </details>
+
+  <p class="q"><b>Q4.</b> 实例页标「已被压缩出上下文」，是不是说明这次加载失败了？</p>
+  <details>
+    <summary>展开答案</summary>
+    <p><b>不是。</b>它只说明：后来发生了一次压缩，这次加载的事件序号落在被摘要替换的范围内。这属于「作用位置」的关联事实（<span class="tier t3">推定</span> 档），与加载成败无关。</p>
+  </details>
+
+  <p class="q"><b>Q5.</b> 你用 <code>/某个技能</code> 加载了一个当时目录里根本没有的技能。它的触发率会显示什么？加载次数算不算？</p>
+  <details>
+    <summary>展开答案</summary>
+    <p>触发率显示「<b>不可获得</b>」——分母（目录曝光会话）是 0，插件不会写 0% 或 100%。但这次加载<b>仍然计入</b>加载数、字符数、失败数，并在会话页按「用户显式」单列。它属于「目录外触发」，不该混进目录内触发率。</p>
+  </details>
+
+  <p class="q"><b>Q6.</b> 打开一个 2026-09 的老会话，实例页「后续文件」写着「当时未安装插件」。这和另一个格子写「不可观察」，是一回事吗？</p>
+  <details>
+    <summary>展开答案</summary>
+    <p><b>不是。</b>三种空要分开读：</p>
+    <ul class="tight">
+      <li><b>不可观察</b>：日志里压根没有这类事件，装不装插件都看不到（例如模型读完技能后想了什么）。</li>
+      <li><b>当时未安装插件</b>：这类信息只有旁路采集拿得到，而这个会话发生在安装之前。装上之后的新会话就会有——所以它是「时间上的缺口」，不是「原理上的缺口」。</li>
+      <li><b>不可获得</b>：采集当时开着，但这一次确实没记到。</li>
+    </ul>
+    <p>写清楚是哪一种，读者才知道「以后能不能补上」。都写成「不可获得」，等于把可修复的缺口和不可修复的缺口混成一团。</p>
+  </details>
+</section>
+
+<!-- ============================================================ -->
+<section id="s12">
+  <h2><span style="color:var(--ink-3);font-size:17px">12</span> 术语对照</h2>
+  <table>
+    <thead><tr><th style="width:150px">它说</th><th>你可以理解成</th></tr></thead>
+    <tbody>
+      <tr><td>目录 / catalog</td><td>系统提示里那份「当前可用技能」清单，只在变化时整表重发</td></tr>
+      <tr><td>曝光</td><td>这份清单在这个会话里出现过</td></tr>
+      <tr><td>触发</td><td>模型决定加载，或用户用 <code>/名字</code> 直接要</td></tr>
+      <tr><td>加载</td><td>技能全文被注入上下文；有字符数、耗时、成功/失败</td></tr>
+      <tr><td>实例</td><td>从触发到本轮结束的一小段现场</td></tr>
+      <tr><td>压缩 / shadowed</td><td>旧内容被摘要替换，序号落在替换集合里</td></tr>
+      <tr><td>子会话</td><td>被派出去干活的子 agent；头里有 <code>origin: subagent</code></td></tr>
+      <tr><td>证据档</td><td>直接记录 / 关联行为 / 推定 / 不可观察 / 估算</td></tr>
+      <tr><td>瘦身（slim）</td><td>把大段正文截断后落盘，只留下判定需要的摘要</td></tr>
+    </tbody>
+  </table>
+
+  <div class="good" style="margin-top:26px">
+    <b>一句话总结：</b>它不解释「技能有没有用」，它把「技能被看见、被选中、被注入、之后发生了什么」这四件事，按证据强弱分开摆好，让判断留给你。
+  </div>
+</section>
+
+<div class="footer">
+  技能洞察 dsh-skill-review 0.1.0 · 说明书与代码同版本 · 数据目录默认 <code>~/.dsh/skill-review</code> · 只读会话日志，不追加事件
+</div>
+
+</div>
+</body>
+</html>
