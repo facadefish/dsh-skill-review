@@ -322,16 +322,53 @@ test('apply 注册两个槽，main.key 与 sidebar.panellist.id 一致', () => {
   assert.equal(client.document.head.children.length, 0)
 })
 
-test('CSS 只用 --dsw-* 变量，没有裸色值', () => {
+test('CSS 只用 --dsw-* / --dsi-* 变量，裸色值只允许出现在 dsi-palette 块内', () => {
   const client = loadClient()
   const css = client.test.CSS
   const variables = [...css.matchAll(/var\(\s*(--[A-Za-z0-9-]+)\s*\)/g)].map((match) => match[1])
   assert.ok(variables.length > 0, 'CSS 应该有主题变量')
   for (const name of variables) {
-    assert.ok(name.startsWith('--dsw-'), `只允许 --dsw-* 变量，发现 ${name}`)
+    assert.ok(name.startsWith('--dsw-') || name.startsWith('--dsi-'), `只允许 --dsw-* / --dsi-* 变量，发现 ${name}`)
   }
-  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(css), 'CSS 不应出现十六进制色值')
-  assert.ok(!/(?:^|[\s:(])(?:rgb|rgba|hsl|hsla)\(/i.test(css), 'CSS 不应出现 rgb/hsl 色值')
+  // 方案八：纸色无法由宿主 token 精确还原，因此允许在 dsi-palette 块内写裸色值；
+  // 块外仍只允许变量，避免颜色散落到各个选择器里各改各的。
+  const paletteRe = /\/\*\s*dsi-palette:start\s*\*\/([\s\S]*?)\/\*\s*dsi-palette:end\s*\*\//g
+  const palettes = [...css.matchAll(paletteRe)].map((match) => match[1])
+  assert.ok(palettes.length >= 2, '应有浅色与深色两块 dsi-palette 调色板')
+  const outsidePalette = css.replace(paletteRe, '')
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(outsidePalette), '调色板之外不应出现十六进制色值')
+  assert.ok(!/(?:^|[\s:(])(?:rgb|rgba|hsl|hsla)\(/i.test(outsidePalette), '调色板之外不应出现 rgb/hsl 色值')
+  // 统一动效契约：只有 hover/按压过渡，没有持续动画；并尊重系统减少动态偏好。
+  assert.ok(!/@keyframes/.test(css), 'CSS 不应出现 @keyframes')
+  assert.match(css, /prefers-reduced-motion:\s*reduce/, 'CSS 应提供 prefers-reduced-motion 降级')
+})
+
+test('墙上的文字在浅色与深色调色板都满足对比度', () => {
+  const client = loadClient()
+  const css = client.test.CSS
+  const blocks = [...css.matchAll(/\/\*\s*dsi-palette:start\s*\*\/([\s\S]*?)\/\*\s*dsi-palette:end\s*\*\//g)].map((match) => match[1])
+  assert.ok(blocks.length >= 2, '应有浅色与深色两块 dsi-palette 调色板')
+  const read = (block, name) => {
+    const match = block.match(new RegExp('--' + name + '\\s*:\\s*(#[0-9a-fA-F]{6})'))
+    return match ? match[1] : null
+  }
+  const luminance = (hex) => {
+    const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(1 + offset, 3 + offset), 16) / 255)
+      .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+  }
+  const contrast = (a, b) => {
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (high + 0.05) / (low + 0.05)
+  }
+  for (const block of blocks) {
+    const wall = read(block, 'dsi-wall')
+    const ink = read(block, 'dsi-wall-ink')
+    const ink2 = read(block, 'dsi-wall-ink-2')
+    assert.ok(wall && ink && ink2, '每个调色板都应有 --dsi-wall / --dsi-wall-ink / --dsi-wall-ink-2')
+    assert.ok(contrast(wall, ink) >= 4.5, `墙上标题对比度不足：${wall} / ${ink}`)
+    assert.ok(contrast(wall, ink2) >= 4.5, `墙上辅助文字对比度不足：${wall} / ${ink2}`)
+  }
 })
 
 test('文案禁令：字典、CSS、渲染出来的文本都不含禁词', async () => {

@@ -889,62 +889,977 @@ window.__ModuleLoader__.load({
      * • 不引外部字体/图标，侧栏图标用内联 SVG。
      */
     const CSS = `
-.dsi-root { display: flex; flex-direction: column; gap: 12px; padding: 16px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); height: 100%; overflow: auto; font-size: 13px; }
-.dsi-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.dsi-header__title { margin: 0; font-size: 16px; font-weight: 600; }
-.dsi-header__sub { margin: 4px 0 0; color: var(--dsw-alias-label-tertiary); }
-.dsi-header__actions { display: flex; gap: 8px; }
-.dsi-btn { border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); border-radius: 6px; padding: 5px 10px; cursor: pointer; text-decoration: none; font-size: 12px; }
-.dsi-btn:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.dsi-btn[disabled] { opacity: 0.6; cursor: default; }
-.dsi-nav { display: flex; gap: 6px; }
-.dsi-nav__item { padding: 4px 10px; border-radius: 999px; color: var(--dsw-alias-label-secondary); text-decoration: none; border: 1px solid transparent; }
-.dsi-nav__item--active { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l2); }
-.dsi-main { display: flex; flex-direction: column; gap: 12px; }
-.dsi-view { display: flex; flex-direction: column; gap: 12px; }
-.dsi-summary { margin: 0; padding: 10px 12px; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; }
-.dsi-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-.dsi-more { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 8px 12px; background: var(--dsw-alias-bg-layer-1); }
-.dsi-more > summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
-.dsi-more > .dsi-kpis { margin-top: 8px; }
-.dsi-kpi { padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); }
-.dsi-kpi__value { font-size: 16px; font-weight: 600; }
-.dsi-kpi__label { color: var(--dsw-alias-label-secondary); margin-top: 2px; }
-.dsi-kpi__hint { color: var(--dsw-alias-label-tertiary); margin-top: 4px; font-size: 11px; }
-.dsi-card { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); }
-.dsi-card__head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
-.dsi-card__title { margin: 0; font-size: 13px; font-weight: 600; }
-.dsi-card__body { padding: 10px 12px; }
-.dsi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
-.dsi-table { width: 100%; border-collapse: collapse; }
-.dsi-table th { text-align: left; color: var(--dsw-alias-label-tertiary); font-weight: 500; padding: 4px 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
-.dsi-table td { padding: 4px 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
-.dsi-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
-.dsi-timeline { margin: 0; padding-left: 18px; max-height: 320px; overflow: auto; }
-.dsi-timeline__seq { color: var(--dsw-alias-label-tertiary); margin-right: 6px; }
-.dsi-timeline__type { margin-right: 6px; }
-.dsi-timeline__label { color: var(--dsw-alias-label-secondary); }
-.dsi-tier { border: 1px solid var(--dsw-alias-border-l3); border-radius: 999px; padding: 1px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary); }
-.dsi-badge { border-radius: 999px; padding: 1px 8px; font-size: 11px; border: 1px solid var(--dsw-alias-border-l3); }
-.dsi-badge--error { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
-.dsi-badge--warn { color: var(--dsw-alias-state-warn-primary); border-color: var(--dsw-alias-state-warn-primary); }
-.dsi-badge--info { color: var(--dsw-alias-label-secondary); }
-.dsi-bar { position: relative; height: 18px; background: var(--dsw-alias-bg-layer-2); border-radius: 4px; margin-bottom: 4px; overflow: hidden; }
-.dsi-bar__fill { position: absolute; inset: 0 auto 0 0; background: var(--dsw-alias-brand-primary); opacity: 0.25; }
-.dsi-bar__label { position: relative; padding-left: 6px; line-height: 18px; }
-.dsi-state { padding: 16px; border: 1px dashed var(--dsw-alias-border-l3); border-radius: 8px; color: var(--dsw-alias-label-secondary); }
-.dsi-state--error { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
-.dsi-toolbar { display: flex; gap: 8px; }
-.dsi-input { flex: 1; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
-.dsi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dsi-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.dsi-muted { color: var(--dsw-alias-label-tertiary); margin: 0; }
-/* 「当时未安装插件」的提示条。用 warn 色：空格子容易被读成「没有发生」。 */
-.dsi-notice { margin: 0; padding: 6px 10px; border-radius: 6px; border-left: 3px solid var(--dsw-alias-state-warn-primary); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
-.dsi-link { color: var(--dsw-alias-brand-primary); text-decoration: none; }
-.dsi-progress { padding: 6px 10px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
-.dsi-settings { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 10px 12px; background: var(--dsw-alias-bg-layer-2); display: flex; flex-direction: column; gap: 6px; }
-.dsi-settings__row { display: flex; gap: 12px; align-items: baseline; }
+/* ==========================================================================
+   方案八「便签编年史」· 纯 CSS 呈现层
+   五种材质：墙 / 纸片 / 便签 / 卷宗 / 屏幕。三类字体：楷体标题、无衬线正文、等宽数字。
+   十条规则：颜色、字体、圆角、装饰、阴影、版式、层级、动效、状态色、局部变量。
+   不改 DOM、不改类名、不改文案；所有色值集中在 dsi-palette 块内。
+   ========================================================================== */
+
+/* ---------- 1. 调色板与局部变量 ---------- */
+.dsi-root {
+  /* dsi-palette:start */
+  --dsi-wall: #DCD2BF;
+  --dsi-wall-2: #D2C5AD;
+  --dsi-wall-tex:
+    radial-gradient(circle at 18% 22%, rgba(255,255,255,.18), transparent 55%),
+    radial-gradient(rgba(92,70,38,.075) 1px, transparent 1.2px),
+    repeating-linear-gradient(0deg, rgba(92,70,38,.026) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(92,70,38,.02) 0 1px, transparent 1px 4px);
+  --dsi-paper: #FFFCF3;
+  --dsi-paper-2: #FBF3E2;
+  --dsi-paper-3: #F5EAD5;
+  --dsi-ink: #2B2620;
+  --dsi-ink-2: #6B6051;
+  --dsi-ink-3: #988A74;
+  --dsi-wall-ink: #2B2620;
+  --dsi-wall-ink-2: #5B5142;
+  --dsi-line: #E3D7C0;
+  --dsi-line-2: #D2C1A2;
+  --dsi-pin: #C4483C;
+  --dsi-pin-hi: #EC7768;
+  --dsi-pin-lo: #9C2E26;
+  --dsi-pin-shadow: 0 1px 2px rgba(70,20,16,.35);
+  --dsi-tape: rgba(255,250,235,.62);
+  --dsi-tape-edge: rgba(120,98,60,.28);
+  --dsi-note-1: #FBE6A2;
+  --dsi-note-2: #CFE6D2;
+  --dsi-note-3: #F7C9B7;
+  --dsi-note-4: #C9DDEC;
+  --dsi-note-5: #DFD2EE;
+  --dsi-screen: #24262B;
+  --dsi-screen-2: #2B2E34;
+  --dsi-screen-grad: linear-gradient(180deg, #292C32, #22252A);
+  --dsi-screen-line: #3B3E45;
+  --dsi-screen-text: #F2EFE7;
+  --dsi-screen-muted: #A5A8AE;
+  --dsi-screen-muted-2: #898D94;
+  --dsi-screen-edge: #14161A;
+  --dsi-screen-shadow:
+    0 20px 38px rgba(40,28,12,.38),
+    0 2px 4px rgba(40,28,12,.28),
+    inset 0 1px 0 rgba(255,255,255,.08);
+  --dsi-blue: #5B8DEF;
+  --dsi-amber: #E3A33B;
+  --dsi-teal: #4FB3A6;
+  --dsi-rust: #C9705E;
+  --dsi-violet: #8D7BC4;
+  --dsi-olive: #7A9A62;
+  --dsi-clay: #D18B6A;
+  --dsi-slate: #6F8FA8;
+  --dsi-rule-red: rgba(196,72,60,.18);
+  --dsi-spine: #B08A5A;
+  --dsi-rust-ink: #7A2F24;
+  --dsi-amber-ink: #8A5D18;
+  --dsi-violet-ink: #5B4A86;
+  --dsi-shadow-paper: 0 9px 18px rgba(82,60,30,.11), 0 1px 2px rgba(82,60,30,.13);
+  --dsi-shadow-paper-hover: 0 13px 24px rgba(82,60,30,.15), 0 2px 3px rgba(82,60,30,.15);
+  --dsi-shadow-note: 0 7px 14px rgba(82,60,30,.14);
+  --dsi-shadow-note-hover: 0 12px 20px rgba(82,60,30,.18);
+  --dsi-shadow-control: 0 2px 4px rgba(82,60,30,.12);
+  --dsi-radius-paper: 2px;
+  --dsi-radius-screen: 10px;
+  --dsi-gap: 20px;
+  --dsi-maxw: 1480px;
+  --dsi-font-title: "Kaiti SC", "KaiTi", "STKaiti", "Noto Serif SC", "Songti SC", serif;
+  --dsi-font-body: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --dsi-font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+  /* dsi-palette:end */
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 22px 26px 70px;
+  background-color: var(--dsi-wall);
+  background-image: var(--dsi-wall-tex);
+  background-size: auto, 4px 4px, auto, auto;
+  color: var(--dsi-ink);
+  font-family: var(--dsi-font-body);
+  font-size: 13px;
+  line-height: 1.55;
+  container-type: inline-size;
+  container-name: dsi;
+}
+
+/* 深色主题：只换变量值，不换结构。墙更深、纸略旧，便签保持低饱和原色。 */
+body[data-ds-dark-theme] .dsi-root {
+  /* dsi-palette:start */
+  --dsi-wall: #2F2B25;
+  --dsi-wall-2: #27241F;
+  --dsi-wall-tex:
+    radial-gradient(circle at 18% 22%, rgba(255,236,200,.06), transparent 55%),
+    radial-gradient(rgba(255,240,210,.05) 1px, transparent 1.2px),
+    repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0 1px, transparent 1px 3px);
+  --dsi-paper: #EFE7D6;
+  --dsi-paper-2: #E7DDC8;
+  --dsi-paper-3: #DDD1B8;
+  --dsi-ink: #241F18;
+  --dsi-ink-2: #4C4438;
+  --dsi-ink-3: #786C59;
+  --dsi-wall-ink: #F2EFE7;
+  --dsi-wall-ink-2: #D8CCB6;
+  --dsi-line: #C9BA9E;
+  --dsi-line-2: #B4A385;
+  --dsi-tape: rgba(255,250,240,.5);
+  --dsi-tape-edge: rgba(80,64,40,.30);
+  --dsi-shadow-paper: 0 9px 18px rgba(0,0,0,.35), 0 1px 2px rgba(0,0,0,.30);
+  --dsi-shadow-paper-hover: 0 13px 24px rgba(0,0,0,.42), 0 2px 3px rgba(0,0,0,.32);
+  --dsi-shadow-note: 0 7px 14px rgba(0,0,0,.40);
+  --dsi-shadow-note-hover: 0 12px 20px rgba(0,0,0,.48);
+  --dsi-shadow-control: 0 2px 4px rgba(0,0,0,.35);
+  /* dsi-palette:end */
+}
+
+:where(.dsi-root, .dsi-root *) { box-sizing: border-box; }
+
+/* ---------- 2. 外壳：木框标牌 + 文件页签 ---------- */
+.dsi-header {
+  position: sticky;
+  top: -22px;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -22px -26px 0;
+  padding: 22px 26px 12px;
+  background: linear-gradient(180deg, var(--dsi-wall) 0%, var(--dsi-wall) 78%, transparent 100%);
+}
+.dsi-header__title {
+  margin: 0;
+  font-family: var(--dsi-font-title);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: .02em;
+  color: var(--dsi-wall-ink);
+}
+.dsi-header__sub {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dsi-wall-ink-2);
+}
+.dsi-header__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.dsi-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 2px;
+}
+.dsi-nav__item {
+  padding: 6px 14px;
+  border: 1px solid var(--dsi-line);
+  border-radius: var(--dsi-radius-paper) var(--dsi-radius-paper) 0 0;
+  background: var(--dsi-paper-2);
+  color: var(--dsi-ink-2);
+  font-size: 12px;
+  text-decoration: none;
+  transition: background .16s ease-out, color .16s ease-out;
+}
+.dsi-nav__item:hover { background: var(--dsi-paper-3); color: var(--dsi-ink-2); }
+.dsi-nav__item--active {
+  background: var(--dsi-paper);
+  color: var(--dsi-ink);
+  border-color: var(--dsi-line-2);
+  box-shadow: inset 0 2px 0 var(--dsi-pin);
+}
+
+.dsi-main { display: flex; flex-direction: column; gap: var(--dsi-gap); width: 100%; }
+
+/* ---------- 3. 页面栅格：12 列，宽屏并排，窄屏单列 ---------- */
+.dsi-view {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--dsi-gap);
+  align-items: start;
+  width: 100%;
+  max-width: var(--dsi-maxw);
+  margin: 0 auto;
+}
+.dsi-view > * { grid-column: 1 / -1; min-width: 0; }
+.dsi-view > .dsi-muted { color: var(--dsi-wall-ink-2); }
+.dsi-view > h2 { color: var(--dsi-wall-ink); }
+.dsi-view > .dsi-link { color: var(--dsi-wall-ink-2); }
+
+/* ---------- 4. 纸片：内容容器，胶带只在顶部中心 ---------- */
+.dsi-card {
+  position: relative;
+  background: var(--dsi-paper);
+  border: 1px solid var(--dsi-line);
+  border-radius: var(--dsi-radius-paper);
+  box-shadow: var(--dsi-shadow-paper);
+  transition: box-shadow .16s ease-out;
+}
+.dsi-card:hover { box-shadow: var(--dsi-shadow-paper-hover); }
+.dsi-card::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 62px;
+  height: 16px;
+  margin-left: -31px;
+  background: var(--dsi-tape);
+  border-left: 1px dashed var(--dsi-tape-edge);
+  border-right: 1px dashed var(--dsi-tape-edge);
+  transform: rotate(-2.2deg);
+  pointer-events: none;
+}
+.dsi-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 41px;
+  padding: 0 15px;
+  border-bottom: 1px dashed var(--dsi-line-2);
+}
+.dsi-card__title {
+  margin: 0;
+  font-family: var(--dsi-font-title);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: .02em;
+  color: var(--dsi-ink);
+}
+.dsi-card__body { padding: 14px 15px; }
+
+/* ---------- 5. 便签：数字与短摘要，图钉 + 五色 + 微旋 ---------- */
+.dsi-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.dsi-kpi {
+  position: relative;
+  padding: 13px 14px 11px;
+  background: var(--dsi-note-1);
+  border: 1px solid var(--dsi-line);
+  border-radius: var(--dsi-radius-paper);
+  box-shadow: var(--dsi-shadow-note);
+  transform: rotate(-0.7deg);
+  transition: transform .16s ease-out, box-shadow .16s ease-out;
+}
+.dsi-kpi:nth-child(5n+1) { background: var(--dsi-note-1); }
+.dsi-kpi:nth-child(5n+2) { background: var(--dsi-note-2); }
+.dsi-kpi:nth-child(5n+3) { background: var(--dsi-note-3); }
+.dsi-kpi:nth-child(5n+4) { background: var(--dsi-note-4); }
+.dsi-kpi:nth-child(5n+5) { background: var(--dsi-note-5); }
+.dsi-kpi:nth-child(6n+1) { transform: rotate(-0.7deg); }
+.dsi-kpi:nth-child(6n+2) { transform: rotate(0.6deg); }
+.dsi-kpi:nth-child(6n+3) { transform: rotate(-0.4deg); }
+.dsi-kpi:nth-child(6n+4) { transform: rotate(0.8deg); }
+.dsi-kpi:nth-child(6n+5) { transform: rotate(-0.6deg); }
+.dsi-kpi:nth-child(6n)   { transform: rotate(0.5deg); }
+.dsi-kpi::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--dsi-pin-hi), var(--dsi-pin-lo));
+  box-shadow: var(--dsi-pin-shadow);
+  pointer-events: none;
+}
+.dsi-kpi:hover { transform: rotate(0deg) translateY(-3px); box-shadow: var(--dsi-shadow-note-hover); }
+.dsi-kpi__value {
+  font-family: var(--dsi-font-mono);
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -.01em;
+  color: var(--dsi-ink);
+}
+.dsi-kpi__label {
+  margin-top: 6px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .12em;
+  color: var(--dsi-ink-2);
+}
+.dsi-kpi__hint {
+  margin-top: 4px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--dsi-ink-3);
+}
+
+/* 总览顶部唯一深色数据看板：真实只有 4 个主数字，就按 4 列落。 */
+.dsi-view:has(> .dsi-more) > .dsi-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  padding: 16px 20px 13px;
+  background: var(--dsi-screen-grad);
+  border: 1px solid var(--dsi-screen-edge);
+  border-radius: var(--dsi-radius-screen);
+  box-shadow: var(--dsi-screen-shadow);
+}
+.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi {
+  padding: 10px 14px 9px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--dsi-screen-line);
+  border-bottom: 1px solid var(--dsi-screen-line);
+  border-right: 1px solid var(--dsi-screen-line);
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi:last-child { border-right: 0; }
+.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi::before { display: none; }
+.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi:hover { transform: none; box-shadow: none; }
+.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi__value {
+  font-size: 30px;
+  color: var(--dsi-screen-text);
+}
+.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi__label { color: var(--dsi-screen-muted); }
+.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi__hint { color: var(--dsi-screen-muted-2); }
+
+/* “更多数字”与“推定分类”两处抽屉：票据夹式小纸片。 */
+.dsi-more {
+  padding: 8px 12px;
+  background: var(--dsi-paper-2);
+  border: 1px dashed var(--dsi-line-2);
+  border-radius: var(--dsi-radius-paper);
+}
+.dsi-more > summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 11.5px;
+  letter-spacing: .02em;
+  color: var(--dsi-ink-2);
+}
+.dsi-more > summary::-webkit-details-marker { display: none; }
+.dsi-more > summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--dsi-pin);
+  transition: transform .16s ease-out;
+}
+.dsi-more[open] > summary::before { transform: rotate(90deg); }
+.dsi-more[open] > summary {
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px dotted var(--dsi-line-2);
+}
+.dsi-more .dsi-kpis {
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 14px;
+  margin-top: 10px;
+}
+.dsi-more .dsi-kpi { padding: 10px 11px 9px; }
+.dsi-more .dsi-kpi__value { font-size: 20px; }
+.dsi-more .dsi-kpi__label { font-size: 8.5px; }
+
+/* 摘要条：墙上的摘要纸条。 */
+.dsi-summary {
+  margin: 0;
+  padding: 12px 16px;
+  background: var(--dsi-paper-2);
+  border: 1px solid var(--dsi-line);
+  border-left: 3px solid var(--dsi-pin);
+  border-radius: var(--dsi-radius-paper);
+  box-shadow: var(--dsi-shadow-paper);
+  color: var(--dsi-ink-2);
+  font-size: 13.5px;
+  line-height: 1.6;
+  transform: rotate(-0.15deg);
+}
+
+/* ---------- 6. 总览专用分栏 ---------- */
+.dsi-view:has(> .dsi-more) > .dsi-card { grid-column: 1 / -1; }
+.dsi-view:has(> .dsi-more) > .dsi-grid {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---------- 7. 纸面账本：技能列表与会话内清单 ---------- */
+.dsi-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  color: var(--dsi-ink-2);
+}
+.dsi-table th {
+  padding: 6px 8px 7px;
+  border-bottom: 1px solid var(--dsi-line-2);
+  text-align: left;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: var(--dsi-ink-3);
+  white-space: nowrap;
+}
+.dsi-table td {
+  padding: 9px 8px;
+  border-bottom: 1px dotted var(--dsi-line-2);
+  vertical-align: top;
+}
+.dsi-table tbody tr { transition: background .15s ease-out; }
+.dsi-card .dsi-table tbody tr:hover td { background: var(--dsi-paper-2); }
+.dsi-table th:first-child,
+.dsi-table td:first-child { padding-left: 12px; }
+
+/* 技能列表：整张表就是一张账本纸，左侧红页边线。 */
+.dsi-view:has(> .dsi-toolbar > select) > .dsi-table {
+  background: var(--dsi-paper);
+  border: 1px solid var(--dsi-line);
+  box-shadow: var(--dsi-shadow-paper);
+}
+.dsi-view:has(> .dsi-toolbar > select) > .dsi-table tbody tr {
+  background-image: linear-gradient(90deg, transparent 0 33px, var(--dsi-rule-red) 33px 34px, transparent 34px);
+}
+/* 红页边线落在 34px，首列文字让到 44px，避免压字。 */
+.dsi-view:has(> .dsi-toolbar > select) > .dsi-table th:first-child,
+.dsi-view:has(> .dsi-toolbar > select) > .dsi-table td:first-child { padding-left: 44px; }
+
+/* ---------- 8. 表单工具条：检索纸条 ---------- */
+.dsi-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--dsi-paper-2);
+  border: 1px dashed var(--dsi-line-2);
+  border-radius: var(--dsi-radius-paper);
+}
+.dsi-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 5px 8px;
+  background: var(--dsi-paper);
+  border: 1px solid var(--dsi-line-2);
+  border-bottom-width: 2px;
+  border-radius: var(--dsi-radius-paper);
+  color: var(--dsi-ink);
+  font-family: var(--dsi-font-body);
+  font-size: 12.5px;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color .16s ease-out, box-shadow .16s ease-out;
+}
+select.dsi-input { flex: 0 0 auto; min-width: 110px; }
+.dsi-input:focus {
+  border-color: var(--dsi-pin);
+  box-shadow: 0 0 0 2px var(--dsi-rule-red);
+}
+.dsi-toolbar > .dsi-muted {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--dsi-note-4);
+  border: 1px solid var(--dsi-line);
+  border-radius: var(--dsi-radius-paper);
+  box-shadow: var(--dsi-shadow-note);
+  font-size: 11px;
+  color: var(--dsi-ink-2);
+  transform: rotate(-0.5deg);
+}
+.dsi-toolbar input[type="checkbox"] {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--dsi-pin);
+}
+
+/* ---------- 9. 条形：单序列横向，替代原型双柱 ---------- */
+.dsi-bar {
+  position: relative;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  border-bottom: 1px dotted var(--dsi-line-2);
+  border-radius: 0;
+  overflow: visible;
+}
+.dsi-bar:first-child { border-top: 1px dotted var(--dsi-line-2); }
+.dsi-bar__fill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  background: color-mix(in srgb, var(--dsi-blue) 40%, transparent);
+  border-left: 2px solid var(--dsi-blue);
+  border-radius: 0;
+  transition: background .16s ease-out;
+}
+.dsi-bar:hover .dsi-bar__fill { background: color-mix(in srgb, var(--dsi-blue) 42%, transparent); }
+.dsi-bar__label {
+  position: relative;
+  z-index: 1;
+  display: block;
+  padding-left: 8px;
+  font-family: var(--dsi-font-mono);
+  font-size: 10.5px;
+  line-height: 22px;
+  color: var(--dsi-ink-2);
+}
+
+/* ---------- 10. 编年史时间线 ---------- */
+.dsi-timeline {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 420px;
+  overflow: auto;
+}
+.dsi-timeline::before {
+  content: "";
+  position: absolute;
+  left: 76px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--dsi-line-2);
+}
+.dsi-timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 76px 92px minmax(0, 1fr);
+  align-items: start;
+  gap: 0 12px;
+  padding: 9px 0;
+  border-bottom: 1px dotted var(--dsi-line);
+}
+.dsi-timeline li::before {
+  content: "";
+  position: absolute;
+  left: 72px;
+  top: 14px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--dsi-pin);
+  box-shadow: 0 0 0 2px var(--dsi-paper);
+}
+.dsi-timeline__seq {
+  padding-right: 4px;
+  text-align: right;
+  font-family: var(--dsi-font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--dsi-ink-3);
+}
+.dsi-timeline__type {
+  max-width: 88px;
+  padding: 1px 7px;
+  overflow: hidden;
+  border: 1px solid var(--dsi-line-2);
+  border-radius: var(--dsi-radius-paper);
+  background: var(--dsi-paper-2);
+  color: var(--dsi-ink-2);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dsi-timeline__label {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--dsi-ink-2);
+}
+
+/* ---------- 11. 卷宗封面 ---------- */
+.dsi-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  background: var(--dsi-paper-2);
+  border: 1px solid var(--dsi-line);
+  border-left: 6px solid var(--dsi-spine);
+  box-shadow: var(--dsi-shadow-paper);
+}
+.dsi-head::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 62px;
+  height: 16px;
+  margin-left: -31px;
+  background: var(--dsi-tape);
+  border-left: 1px dashed var(--dsi-tape-edge);
+  border-right: 1px dashed var(--dsi-tape-edge);
+  transform: rotate(-2.2deg);
+  pointer-events: none;
+}
+.dsi-head h2 {
+  margin: 0;
+  font-family: var(--dsi-font-title);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: .01em;
+  color: var(--dsi-ink);
+  overflow-wrap: anywhere;
+}
+.dsi-head .dsi-tier {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border: 2px solid var(--dsi-pin);
+  border-radius: var(--dsi-radius-paper);
+  color: var(--dsi-pin);
+  font-size: 11px;
+  letter-spacing: .1em;
+  transform: rotate(-6deg);
+}
+
+/* 单实例：裸 h2 也按卷宗封面处理。 */
+.dsi-view:has(> h2) > h2 {
+  position: relative;
+  margin: 0;
+  padding: 18px 20px;
+  background: var(--dsi-paper-2);
+  border: 1px solid var(--dsi-line);
+  border-left: 6px solid var(--dsi-spine);
+  box-shadow: var(--dsi-shadow-paper);
+  font-family: var(--dsi-font-title);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--dsi-ink);
+  overflow-wrap: anywhere;
+}
+.dsi-view:has(> h2) > h2::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 62px;
+  height: 16px;
+  margin-left: -31px;
+  background: var(--dsi-tape);
+  border-left: 1px dashed var(--dsi-tape-edge);
+  border-right: 1px dashed var(--dsi-tape-edge);
+  transform: rotate(-2.2deg);
+  pointer-events: none;
+}
+
+/* ---------- 12. 五格档案夹（单实例） ---------- */
+.dsi-view:has(> h2) {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--dsi-gap);
+}
+.dsi-view:has(> h2) > * { grid-column: 1 / -1; }
+.dsi-view:has(> h2) > .dsi-card { grid-column: auto; }
+.dsi-view:has(> h2) > .dsi-card:nth-of-type(n+6) { grid-column: 1 / -1; }
+.dsi-view:has(> h2) > .dsi-card .dsi-card__head {
+  min-height: 36px;
+  padding: 0 11px;
+  border-bottom: 1px solid var(--dsi-line-2);
+}
+.dsi-view:has(> h2) > .dsi-card .dsi-card__title { font-size: 13px; }
+.dsi-view:has(> h2) > .dsi-card:nth-of-type(1) .dsi-card__head { background: var(--dsi-note-1); }
+.dsi-view:has(> h2) > .dsi-card:nth-of-type(2) .dsi-card__head { background: var(--dsi-note-2); }
+.dsi-view:has(> h2) > .dsi-card:nth-of-type(3) .dsi-card__head { background: var(--dsi-note-3); }
+.dsi-view:has(> h2) > .dsi-card:nth-of-type(4) .dsi-card__head { background: var(--dsi-note-4); }
+.dsi-view:has(> h2) > .dsi-card:nth-of-type(5) .dsi-card__head { background: var(--dsi-note-5); }
+.dsi-view:has(> h2) > .dsi-card .dsi-card__body { padding: 10px 11px; }
+.dsi-view:has(> h2) > .dsi-card .dsi-table { table-layout: fixed; }
+.dsi-view:has(> h2) > .dsi-card .dsi-table th {
+  padding: 3px 4px;
+  font-size: 8.5px;
+}
+.dsi-view:has(> h2) > .dsi-card .dsi-table td {
+  padding: 6px 4px;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.dsi-view:has(> h2) > .dsi-card:nth-of-type(n+6) .dsi-table { table-layout: auto; }
+
+/* 单实例的句子列表：黄色批注便签。 */
+.dsi-view:has(> h2) > .dsi-list {
+  padding: 14px 16px 14px 32px;
+  background: var(--dsi-note-1);
+  border: 1px solid var(--dsi-line);
+  box-shadow: var(--dsi-shadow-note);
+  transform: rotate(-0.6deg);
+}
+
+/* ---------- 13. 会话列表：表格转五色便签墙 ---------- */
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table {
+  display: block;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > thead { display: none; }
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+  gap: var(--dsi-gap);
+}
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  gap: 5px 10px;
+  padding: 16px 16px 14px;
+  background: var(--dsi-note-1);
+  border: 1px solid var(--dsi-line);
+  border-radius: var(--dsi-radius-paper);
+  box-shadow: var(--dsi-shadow-note);
+  transform: rotate(-0.7deg);
+  transition: transform .16s ease-out, box-shadow .16s ease-out;
+}
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:nth-child(5n+2) { background: var(--dsi-note-2); transform: rotate(0.6deg); }
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:nth-child(5n+3) { background: var(--dsi-note-3); transform: rotate(-0.4deg); }
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:nth-child(5n+4) { background: var(--dsi-note-4); transform: rotate(0.8deg); }
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:nth-child(5n+5) { background: var(--dsi-note-5); transform: rotate(-0.5deg); }
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:hover {
+  transform: rotate(0deg) translateY(-3px);
+  box-shadow: var(--dsi-shadow-note-hover);
+}
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--dsi-ink-2);
+  overflow-wrap: anywhere;
+}
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(1) {
+  grid-column: 1 / -1;
+  font-family: var(--dsi-font-title);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--dsi-ink);
+}
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(2) {
+  grid-column: 1 / -1;
+  margin-bottom: 3px;
+  font-size: 10.5px;
+  color: var(--dsi-ink-3);
+}
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(3),
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(4),
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(5),
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(6) {
+  font-family: var(--dsi-font-mono);
+  font-size: 12.5px;
+  color: var(--dsi-ink);
+}
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(3)::before { content: "轮次 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(4)::before { content: "加载 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(5)::before { content: "失败 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(6)::before { content: "目录消息 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(7) {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--dsi-ink-3);
+}
+.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(8) {
+  grid-column: 1 / -1;
+  font-size: 10.5px;
+  color: var(--dsi-ink-3);
+}
+
+/* ---------- 14. 单技能与单会话的并排纸卡 ---------- */
+.dsi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--dsi-gap);
+}
+.dsi-view:has(> .dsi-head):not(:has(> .dsi-timeline)) > .dsi-grid {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dsi-view:has(> .dsi-timeline) > .dsi-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* ---------- 15. 控件、徽标、状态 ---------- */
+.dsi-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--dsi-paper-2);
+  border: 1px solid var(--dsi-line-2);
+  border-radius: var(--dsi-radius-paper);
+  box-shadow: var(--dsi-shadow-control);
+  color: var(--dsi-ink-2);
+  font-family: var(--dsi-font-body);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .16s ease-out, color .16s ease-out, transform .12s ease-out;
+}
+.dsi-btn:hover { background: var(--dsi-paper-3); color: var(--dsi-ink); }
+.dsi-btn:active { transform: translateY(1px); }
+.dsi-btn[disabled] { opacity: .55; cursor: default; }
+
+.dsi-link {
+  color: var(--dsi-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--dsi-line-2);
+  text-underline-offset: 3px;
+  transition: color .15s ease-out;
+}
+.dsi-link:hover { color: var(--dsi-pin); }
+
+.dsi-muted {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dsi-ink-3);
+}
+.dsi-notice {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--dsi-paper-2);
+  border-left: 3px solid var(--dsi-amber);
+  color: var(--dsi-ink-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.dsi-state {
+  padding: 18px;
+  background: var(--dsi-paper-2);
+  border: 1px dashed var(--dsi-line-2);
+  border-radius: var(--dsi-radius-paper);
+  color: var(--dsi-ink-3);
+  font-size: 12px;
+  text-align: center;
+}
+.dsi-state--error { color: var(--dsi-rust-ink); border-color: var(--dsi-rust); }
+.dsi-progress {
+  padding: 6px 10px;
+  background: var(--dsi-paper-2);
+  border: 1px dashed var(--dsi-line-2);
+  color: var(--dsi-ink-2);
+  font-size: 11px;
+}
+.dsi-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.dsi-tier {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  background: var(--dsi-paper-2);
+  border: 1px solid var(--dsi-line-2);
+  border-radius: var(--dsi-radius-paper);
+  color: var(--dsi-ink-2);
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.dsi-tier[data-tier="推定"] { color: var(--dsi-amber-ink); border-color: var(--dsi-amber); }
+.dsi-tier[data-tier="估算"] { color: var(--dsi-violet-ink); border-color: var(--dsi-violet); }
+.dsi-tier[data-tier="不可观察"] { color: var(--dsi-ink-3); border-style: dashed; }
+.dsi-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--dsi-radius-paper);
+  background: var(--dsi-paper-3);
+  color: var(--dsi-ink-2);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.dsi-badge--error { background: var(--dsi-note-3); color: var(--dsi-rust-ink); }
+.dsi-badge--warn { background: var(--dsi-note-1); color: var(--dsi-amber-ink); }
+.dsi-badge--info { background: var(--dsi-note-4); color: var(--dsi-ink-2); }
+
+.dsi-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dsi-list li::marker { color: var(--dsi-pin); }
+
+.dsi-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--dsi-paper-3);
+  border: 1px solid var(--dsi-line-2);
+  box-shadow: var(--dsi-shadow-paper);
+  font-size: 12px;
+}
+.dsi-settings__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: baseline;
+  padding-bottom: 6px;
+  border-bottom: 1px dotted var(--dsi-line-2);
+}
+
+/* ---------- 16. 容器查询：按插件可用宽度收放，不按浏览器宽度 ---------- */
+@container dsi (max-width: 1100px) {
+  .dsi-view { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .dsi-view:has(> .dsi-more) > .dsi-card { grid-column: 1 / -1; }
+  .dsi-view:has(> .dsi-more) > .dsi-grid {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dsi-view > .dsi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsi-view:has(> .dsi-more) > .dsi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsi-view:has(> .dsi-timeline) > .dsi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsi-view:has(> h2) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsi-view:has(> h2) > .dsi-card:nth-of-type(n+6) { grid-column: 1 / -1; }
+}
+
+@container dsi (max-width: 820px) {
+  .dsi-view { grid-template-columns: minmax(0, 1fr); }
+  .dsi-view > * { grid-column: 1 / -1; }
+  .dsi-view:has(> .dsi-more) > .dsi-card,
+  .dsi-view:has(> .dsi-more) > .dsi-grid { grid-column: 1 / -1; }
+  .dsi-view:has(> .dsi-more) > .dsi-grid { grid-template-columns: 1fr; }
+  .dsi-view:has(> h2) { grid-template-columns: minmax(0, 1fr); }
+  .dsi-view:has(> .dsi-head):not(:has(> .dsi-timeline)) > .dsi-grid { grid-template-columns: 1fr; }
+  .dsi-head h2, .dsi-view:has(> h2) > h2 { font-size: 26px; }
+  .dsi-header__title { font-size: 20px; }
+  .dsi-view:has(> .dsi-toolbar > select) { overflow-x: auto; }
+  .dsi-view:has(> .dsi-toolbar > select) > .dsi-table { min-width: 840px; }
+}
+
+@container dsi (max-width: 560px) {
+  .dsi-view > .dsi-kpis,
+  .dsi-view:has(> .dsi-more) > .dsi-kpis,
+  .dsi-view:has(> .dsi-timeline) > .dsi-kpis,
+  .dsi-more .dsi-kpis { grid-template-columns: minmax(0, 1fr); }
+  .dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi { border-right: 0; }
+  .dsi-header { flex-direction: column; align-items: stretch; }
+  .dsi-header__actions { width: 100%; }
+  .dsi-nav { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- 17. 只允许 hover/按压过渡；尊重系统减少动态偏好 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .dsi-root * { transition: none !important; }
+}
 `
 
     /**

@@ -2,6 +2,12 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，版本号遵循语义化版本。
 
+## [Unreleased]
+
+### Changed
+
+- 界面改为「方案八 · 便签编年史」：软木板 / 纸片 / 便签 / 卷宗 / 唯一深色看板五种材质，纯 CSS 实现（只改 `src/client.js` 的 CSS 模板字符串，DOM、类名、数据、接口、文案不变）。实施记录与六视图截图见 `docs/specs/2026-11-20-visual-redesign-pinboard-chronicle-v8.md`。
+
 ## [0.2.2] - 2026-11-19
 
 ### Added
