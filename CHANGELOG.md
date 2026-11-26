@@ -2,22 +2,7 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，版本号遵循语义化版本。
 
-## [Unreleased]
-
-### Changed
-
-- 界面改为「方案八 · 便签编年史」：软木板 / 纸片 / 便签 / 卷宗 / 唯一深色看板五种材质，纯 CSS 实现（只改 `src/client.js` 的 CSS 模板字符串，DOM、类名、数据、接口、文案不变）。实施记录与六视图截图见 `docs/specs/2026-11-20-visual-redesign-pinboard-chronicle-v8.md`。
-
-### Fixed
-
-- `/overview` 的 `kpis.republish` 改回按目录哈希变化求和，不再是「目录消息数 − 有目录的会话数」：同一份目录重发两次现在记 0，与设计口径（`observer-facts-design.md:74`）和 `scan-skills.mjs` 一致。
-- `mergeCapture()` 不再用「带 `update:true` 的采集行条数」覆盖 `counts.republish`，采集过的会话与未采集的会话现在同一口径。
-- `sessionRow()` 拆出 `catalog.messages`（目录事件数）与 `catalog.revisions`（相邻哈希不同的版本数），不再用一个 `catalog.versions` 同时表示两者；会话列表页两列分开显示。
-- `analyzeSession()` 直接返回 `schemaVersion: 3`，不再只有 `slimRecord()` 落盘时才被覆盖。
-- 中英文 README 的安装版本、设置表与功能清单同步到 0.3.0：删掉 `ai.enabled` 与「任务类型 / 阶段（推定）」，`index.maxSessions` 改为 5000。
-- `docs/explainer.html` 标记为 0.1.0 历史版本并加顶部横幅，README 中英文移除其入口。
-
-## [0.3.0] - 2026-11-25
+## [0.3.0] - 2026-11-26
 
 ### Added
 
@@ -35,6 +20,16 @@
 - 注册表按 cwd 分别保存快照；晚到的注册表只刷新快照，不再触发历史索引重建。
 - 客户端六视图根节点改用语义类 `.dsi-view--{overview,skills,skill,sessions,session,instance}`，样式不再靠 `:has(> …)` 猜页面；证据样式改按 `data-kind` / `data-reason` 上色。
 - `engines.dsh` 改为 `>=0.2.1-rc.2 <0.3.0`（单条支持线）。
+- 界面改为「方案八 · 便签编年史」：软木板 / 纸片 / 便签 / 卷宗 / 唯一深色看板五种材质，纯 CSS 实现（只改 `src/client.js` 的 CSS 模板字符串，DOM、类名、数据、接口、文案不变）。实施记录与六视图截图见 `docs/specs/2026-11-20-visual-redesign-pinboard-chronicle-v8.md`。
+
+### Fixed
+
+- `/overview` 的 `kpis.republish` 改回按目录哈希变化求和，不再是「目录消息数 − 有目录的会话数」：同一份目录重发两次现在记 0，与设计口径（`observer-facts-design.md:74`）和 `scan-skills.mjs` 一致。
+- `mergeCapture()` 不再用「带 `update:true` 的采集行条数」覆盖 `counts.republish`，采集过的会话与未采集的会话现在同一口径。
+- `sessionRow()` 拆出 `catalog.messages`（目录事件数）与 `catalog.revisions`（相邻哈希不同的版本数），不再用一个 `catalog.versions` 同时表示两者；会话列表页两列分开显示。
+- `analyzeSession()` 直接返回 `schemaVersion: 3`，不再只有 `slimRecord()` 落盘时才被覆盖。
+- 中英文 README 的安装版本、设置表与功能清单同步到 0.3.0：删掉 `ai.enabled` 与「任务类型 / 阶段（推定）」，`index.maxSessions` 改为 5000。
+- `docs/explainer.html` 标记为 0.1.0 历史版本并加顶部横幅，README 中英文移除其入口。
 
 ### Removed
 

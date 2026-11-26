@@ -5,10 +5,10 @@
  * 判卷基准是仓库根目录的 `scan-skills.mjs`（不许改）。它自己不会把逐会话
  * 数字吐成机器可比的形状时，我们让快照来做中间人：
  *
- *   1. 生成快照（由审查者执行，命令写在 DELIVERY.md）：
+ *   1. 生成快照（由审查者执行）：
  *        node scan-skills.mjs --json <快照文件>
  *   2. 跑这个文件（`--reference` 必填）：
- *        node test/verify-real.mjs --reference <快照文件>
+ *        node tests/verify-real.mjs --reference <快照文件>
  *
  * 仓库里不再内置真实快照：它含真实 session id 与本机路径，已移出版本控制。
  *
