@@ -108,7 +108,7 @@ for (const row of ref.json.perSession) {
     catalogCount: [mine.counts.catalogs, row.catalogCount],
     republish: [mine.counts.republish, row.republish],
     catalogChars: [mine.counts.catalogChars, row.catalogChars],
-    modelLoads: [mine.counts.modelLoads, row.modelLoads],
+    modelLoads: [mine.counts.loads, row.modelLoads],
     userLoads: [mine.counts.userLoads, row.userLoads],
     failures: [mine.counts.failures, row.failures],
     firstEntries: [mine.catalogs.length > 0 ? mine.catalogs[0].entries.length : 0, row.firstEntries],
@@ -173,11 +173,11 @@ for (const row of ref.json.perSession) {
 
 // ── 七个数：在「同一批会话」上比 ────────────────────────────────────────────
 const totals = {
-  sessionsWithSkillActivity: compared.filter(({ mine }) => mine.counts.catalogs > 0 || mine.counts.modelLoads > 0 || mine.counts.userLoads > 0).length,
+  sessionsWithSkillActivity: compared.filter(({ mine }) => mine.counts.catalogs > 0 || mine.counts.loads > 0 || mine.counts.userLoads > 0).length,
   totalCatalogMessages: compared.reduce((a, { mine }) => a + mine.counts.catalogs, 0),
   totalRepublish: compared.reduce((a, { mine }) => a + mine.counts.republish, 0),
   totalCatalogChars: compared.reduce((a, { mine }) => a + mine.counts.catalogChars, 0),
-  totalModelLoads: compared.reduce((a, { mine }) => a + mine.counts.modelLoads, 0),
+  totalModelLoads: compared.reduce((a, { mine }) => a + mine.counts.loads, 0),
   totalUserLoads: compared.reduce((a, { mine }) => a + mine.counts.userLoads, 0),
   totalFailures: compared.reduce((a, { mine }) => a + mine.counts.failures, 0),
 }
@@ -213,11 +213,11 @@ const live = { sessions: logs.length, withActivity: 0 }
     totalCatalogChars: 0, totalModelLoads: 0, totalUserLoads: 0, totalFailures: 0,
   }
   for (const { mine } of compared) {
-    if (mine.counts.catalogs > 0 || mine.counts.modelLoads > 0 || mine.counts.userLoads > 0) now.sessionsWithSkillActivity += 1
+    if (mine.counts.catalogs > 0 || mine.counts.loads > 0 || mine.counts.userLoads > 0) now.sessionsWithSkillActivity += 1
     now.totalCatalogMessages += mine.counts.catalogs
     now.totalRepublish += mine.counts.republish
     now.totalCatalogChars += mine.counts.catalogChars
-    now.totalModelLoads += mine.counts.modelLoads
+    now.totalModelLoads += mine.counts.loads
     now.totalUserLoads += mine.counts.userLoads
     now.totalFailures += mine.counts.failures
   }

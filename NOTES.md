@@ -1,14 +1,21 @@
 # NOTES
-状态：v0.2.0 改名与单包重构已合入 main（#1 = squash b8ac4e5，分支已删）。#2 已按评审站步骤把 main 合并进 docs/review-checklist（c9c93da，普通推送，树与 440130b 完全一致），现 mergeable=MERGEABLE、CI 4 job success；#3 也已同步 base（ce075d2，树与 bd9cec7 完全一致），#4/#5 跟随，四个 PR 当前全部可合
-目标：把仓库推进到可公开的 v0.2.0：评审站合并 #2 → 合并 #3–#5 → 补齐公开前检查（隐私、截图、仓库元数据）→ 打 tag
-本轮增量（2026-11-19）：dsh 0.2.2 适配完成，提交 d76b836 → 250b894（5 个提交），分支 feat/dsh-0.2.2-compat（基于 chore/package-metadata，已推送）
-- 运行时：`skills.snapshot()` 优先、`skills/change` 500ms 去抖刷新、`/dev/rebuild` 透出 rev、`/status` 增加 host；0.2.2 真正命中的适配点是 `user/message` 的 `runtime-context` 提醒过滤（snapshot/get/graph/rebuilt 等能力自 0.2.0-rc.2 起就有，不是 0.2.2 新增）。
-- 旧设计：`legacy/v0.2.1/` 逐字节冻结（54 文件 522901 字节），锁 `legacy/v0.2.1.lock.json`，`tests/guard-legacy.test.mjs` 守卫。
-- 分发：`install/targets.json` 双版本矩阵；`install/run.mjs` 自动探测 → 0.2.2-rc.3 装插件 0.2.2、0.2.1 装插件 0.2.0；不支持版本默认拒绝。
-- 验证：`npm run test:ci` 135/135；临时 DSH_HOME scratch profile 实跑 0.2.2-rc.3，`/status` 200（host.release=0.2.2-rc.3、capabilities 全 true、registry.complete=true）、`/overview` 200、`/dev/rebuild` 返回 `rev=eb0f82594ee4`；`node install/run.mjs --profile verify2` 在临时 DSH_HOME 端到端实装 0.2.2 成功。
-- 评审流程（2026-11-20）：已开 issue #7（需求）与 PR #8（`feat/dsh-0.2.2-compat` → `main`，`Closes #7`），mergeable=MERGEABLE / mergeStateStatus=CLEAN，CI 双 OS（ubuntu/windows × node 24）全绿；补提交 `0841372` 修 `tests/unit-install.test.mjs` 的跨平台路径（原用例在 Linux 上把 `C:\...` 当相对路径）。
-- 本轮增量（2026-11-20）：方案八「便签编年史」视觉改造完成，issue #9 + PR #11（feat/visual-pinboard-chronicle-v8-clean → main，Closes #9，基于已合并的 #8=437ab04）。只改 src/client.js 的 CSS 模板字符串（58→966 行、17 分节、palette 双主题、容器查询）与 tests/client-mount 的色值白名单；六视图 × 浅色/深色 12 张评审截图在 docs/specs/assets/2026-11-20-visual-redesign-v8/；REVIEW.md §5.1 增加截图验收；文档 docs/specs/2026-11-20-visual-redesign-pinboard-chronicle-v8.md。npm run test:ci 135/135。
-下次：等评审站评审并合并 PR #8（已合并，437ab04）与 PR #11；合并后按 `docs/upgrade-dsh-0.2.1-to-0.2.2.md` §6 复核 rc.4；填掉 `install/targets.json` 的 `source.baseUrl`/`registry` 两个占位符后接远端分发
+状态：0.3.0「克制观察器」改造完成（分支 `fix/observer-facts`）：测试 130/130，issue #12 与 PR #13 已开；评审打回的两条阻断项已修并推回（head `48b0dbe`），等复审
+目标：把插件收敛成只观察本地会话事实的观察器——按 seq 重放目录、按覆盖区间给采集证据、指标只算一层、证据用稳定代码、删掉未接通的 AI 与双版本分发包袱
+本轮增量（2026-11-25）：Task 1–7 全部提交，测试 128/128 全绿；issue #12 与 PR #13 已开
+- Task 1 `1c93ecc`：`src/lib/catalog.js` 按 seq 重放目录，`catalogAt()` 给出 in-catalog / outside-catalog / unobservable；`republishCount()` 改按相邻哈希。
+- Task 2 `4df533e`：`src/lib/text.js`（文本辅助）、`src/lib/instances.js`（实例与计数），`modelLoads` 全仓改名 `loads`，失败率分母只算已完成实例。
+- Task 3 `9ad6085`：`src/lib/record.js` 采集覆盖 + 记录瘦身；注册表按 cwd 分存（`createRegistryTracker`），晚到快照不再重建历史索引。
+- Task 4 `6a30d95`：索引去掉 LRU 缓存改内存 Map；任务收尾唯一提交点，取消的 full refresh 不覆盖上一份清单；`SCHEMA_VERSION=3`。
+- Task 5 `f57b1e0`：`src/lib/evidence.js` 稳定证据代码、`src/lib/views.js` 六视图响应；`metrics.skillAggregates()` 成为唯一指标层；删除 `POST /ai/summarize`。
+- Task 6 `90b23ef`：客户端六视图改语义类 `.dsi-view--*`、`Evidence` 组件按 `data-kind`/`data-reason`、删 AI 设置与任务分类卡片列、目录状态逐条显示。
+- Task 7 `ff5ff6f`：删 `src/lib/ai.js`、`src/lib/classify.js`、`legacy/`、`install/`、`tools/` 与 4 个配套测试、2 份文档；`package.json` 0.3.0、`engines.dsh = ">=0.2.1-rc.2 <0.3.0"`；白名单守卫的 ALLOWED_DIRS 收敛到 `src/ tests/ docs/ .github/ .tmp/`。
+- 验证（Task 8）：`npm run test:ci` 128/128；同一份 `npm pack` 产物（`dsh-skill-review-0.3.0.tgz`，88781 字节，sha256 `7dbd5b4f768ff98971f67001b9a5fddc765c9db6b3bf7f64c4a3c81a078d1015`）分别装进真实 0.2.1-rc.5 与 0.2.2-rc.3 宿主（各自独立临时 DSH_HOME）：`/status`、`/overview`、`/skills`、`/sessions`、`/session`、`/instance`、`/export` 全 200，schemaVersion=3；`gamma` 在目录外调用记为 `outsideCatalogLoads: 1`，实例目录状态 `in-catalog` / `outside-catalog` 分明；目录外调用读不到文件清单时证据码是 `missing:not-captured`（不是「没有变化」）；`POST /ai/summarize` 与越界 id 一律 404。
+- 流程：issue #12（需求）与 PR #13（`fix/observer-facts` → `main`，`Closes #12`），mergeable=MERGEABLE / mergeStateStatus=CLEAN，CI 4/4 pass（ubuntu/windows × node 24）；PR 正文含原始测试汇总与两台真实宿主的状态码，未合并。
+- 评审打回（2026-11-25）：两条阻断项——①`republish` 仍走「目录消息数 − 有目录的会话数」，与设计文档 `observer-facts-design.md:74` 的「相邻目录哈希变化」不符，且 `mergeCapture()` 会用「带 update 的采集行条数」覆盖 parse 按哈希算出的值；②中英文 README 与 `docs/explainer.html` 仍在描述已删功能（`0.2.0.tgz`、`ai.enabled`、任务类型/阶段、`index.maxSessions` 写「不限」）。
+- 修复 `48b0dbe`：`record.js` 的 `mergeCapture()` 改用 `republishCount(record.catalogs)`；`metrics.js` 的 `sessionRow()` 拆出 `catalog.messages`（事件数）与 `catalog.revisions`（相邻哈希不同的版本数）并单独暴露 `republish`，`catalog.versions` 不再身兼两义；`views.js` 的 `kpis.republish` 改为对每会话求和、标签改为「相邻目录哈希变化次数」；`parse.js` 的 `schemaVersion` 直接返回 `SCHEMA_VERSION`。文档侧：两份 README 同步 0.3.0（版本号、删 `ai.enabled` 与任务类型/阶段、`index.maxSessions` 改 5000）；`docs/explainer.html` 整篇建立在已删功能上，选择标记为 0.1.0 历史版本加顶部横幅，两份 README 移除其入口；`docs/architecture.md` 不变量第 3 条补充两个字段不得兼任的口径。
+- API 层回归（评审要求的核心验收）：`tests/unit-api.test.mjs` 新增两条走完整链路（parse → record → metrics → views）——同哈希重发断言 `kpis.republish === 0` 且 `catalogMessages === 2`、换内容后 `=== 1`；以及「有采集行时不被采集条数覆盖」。两条用例各自回退对应实现后都会失败（回退 `record.js` 第 2 条失败，回退 `views.js` 两条都失败），确认不是自证。
+- 真实宿主复验（0.2.2-rc.3，新 tarball `89237` 字节 / sha256 `b8cdf5294678eddcfa0340186eda1e2810b4d5b3baaf5676b48d83fb06ac3144`）：同哈希会话 `messages:2 / revisions:1 / republish:0`，不同哈希会话 `messages:2 / revisions:2 / republish:1`，`/overview` 的 `kpis.republish === 1` 且等于各会话求和。宿主侧鉴权细节：`dsh plugin --profile web add` 才是正确语法（`--profile` 在子命令前），启动用 `dsh web --port N --no-open`；插件 API 需要宿主的签名 cookie（`/?token=…` 换 Set-Cookie），裸 `Authorization: Bearer` 会 401。
+下次：等评审站复审 PR #13（head `48b0dbe`）；浏览器端六视图渲染仍未验证（需要宿主登录态），若要补证据需在带登录态的浏览器里截图；合并后若要接远端分发，需要新的分发设计（旧的 `install/` 已按 0.3.0 的收敛决定删除，不要按旧矩阵恢复）
 技能：无
-最后决定：双版本线用「根仓库 = 0.2.2 迭代 + legacy/v0.2.1 逐字节冻结」；分发矩阵是唯一事实来源，缺失的托管地址/registry 用占位符，不猜 URL。栈式 PR 用「合并 base 分支 + 解冲突」保持树不变（#2 的树与 440130b 一致、#3 的树与 bd9cec7 一致），不用强推；冲突只在 DELIVERY.md 的 modify/delete，按 P0-2 决策保留删除。PII 三段仍一律不写回文档或 PR 描述
-更新日期：2026-11-20
+最后决定：只做观察，不做评分/建议/AB/模型总结/自动决策；证据是稳定代码不是中文措辞，中文只在客户端查表；旧 schema 不迁移，直接全量重建；双版本线（`legacy/` 冻结 + `install/` 分发）整体删除——维护两份代码同时正确的成本高于「旧宿主请先升级」的收益。PII 三段一律不写回文档或 PR 描述
+更新日期：2026-11-25

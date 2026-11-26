@@ -2,7 +2,7 @@
 
 [中文](README.md) | English
 
-MIT · Node ≥ 24.9 · DSH 0.2.2 (0.2.1 line in `legacy/`) · private, not published
+MIT · Node ≥ 24.9 · DSH ≥ 0.2.1-rc.2 · private, not published
 
 Turn "are DSH skills actually being used?" into **drill-down local facts**: overview → skill → session → usage instance. Every number is derived from your own session logs; the plugin captures events on the side and never rewrites them or phones home.
 
@@ -27,23 +27,12 @@ This repository is **plugin source**, not a standalone service; the package is `
 2. Choose "Add from local directory" and point it at this repository root (use `link:` during development).
 3. Let DSH load the bundle; a "Skill Review" entry appears when it succeeds.
 
-### Install by dsh version (recommended)
-
-The repository ships two version lines (0.2.2 and 0.2.1); the installer detects the local dsh version and picks the matching plugin build:
-
-```bash
-node install/run.mjs --profile web --dry-run   # preview the plan
-node install/run.mjs --profile web             # detect → select → remove old, then add
-```
-
-The matrix lives in `install/targets.json`; see `docs/version-distribution.md`.
-
 ### With the `dsh` CLI
 
 ```bash
 dsh plugin --profile web add link:<absolute repo path>
 # or from an npm pack snapshot:
-dsh plugin --profile web add file:<repo>/.tmp/dsh-skill-review-0.2.0.tgz
+dsh plugin --profile web add file:<repo>/.tmp/dsh-skill-review-0.3.0.tgz
 ```
 
 This is equivalent to `pnpm add <spec>` inside `~/.dsh/profiles/web` plus registering the bundle name. Hot reload applies immediately when available; otherwise restart DSH.
@@ -71,9 +60,8 @@ Two rules that are easy to get wrong:
 | `dataDir` | `<dshHome>/skill-review` | capture and index directory |
 | `sessionsRoot` | `<dshHome>/sessions` | session log root |
 | `capture.enabled` | `true` | subscribe and append events |
-| `ai.enabled` | `false` | allow model summaries |
 | `index.autoRefresh` | `true` | refresh the index automatically |
-| `index.maxSessions` | unlimited | cap sessions per index pass |
+| `index.maxSessions` | `5000` | cap sessions per index pass |
 | `http.requireToken` | `false` | require `Authorization: Bearer <token>` |
 | `http.token` | empty | explicit token (tests) |
 | `http.tokenFile` | `<dshHome>/skill-review/token` | token file path |
@@ -113,11 +101,8 @@ See [docs/privacy-and-auth.md](docs/privacy-and-auth.md) for the full matrix.
 
 - [docs/architecture.md](docs/architecture.md) — data flow, module boundaries, invariants.
 - [docs/compatibility.md](docs/compatibility.md) — DSH/Node versions, platforms, data directory, rename migration.
-- [docs/upgrade-dsh-0.2.1-to-0.2.2.md](docs/upgrade-dsh-0.2.1-to-0.2.2.md) — 0.2.1 → 0.2.2 breaking-change audit and fixes.
-- [docs/version-distribution.md](docs/version-distribution.md) — two version lines and version-aware installation.
 - [docs/privacy-and-auth.md](docs/privacy-and-auth.md) — auth matrix and threat model.
 - [docs/specs/](docs/specs/) — frozen design and implementation specs.
-- [docs/explainer.html](docs/explainer.html) — one-page visual explainer.
 
 ## Development
 

@@ -276,7 +276,10 @@ export function createCapture(options) {
     }
     state.maxSeq = seq
 
-    const snapshot = registryProvider()
+    // 注册表是「按 cwd 合并」的视图（0.2.2 起有 agent preset 层）：同一个技能
+    // 在不同项目里可能是不同文件，必须带 cwd 取快照，否则来源会串。
+    const cwd = String(session?.cwd ?? session?.header?.cwd ?? '')
+    const snapshot = registryProvider(cwd)
     state.registryHash = snapshot?.hash ?? state.registryHash
     const registryRow = event?.type === 'tool/call' && event.data?.name === 'skill'
       ? lookupRegistry(snapshot, event.data.arguments)

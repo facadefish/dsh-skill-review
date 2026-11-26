@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createCapture, listCaptured, readCapture } from '../src/lib/capture.js'
+import { captureCoverage, coverageForInstance } from '../src/lib/record.js'
 
 const TMP = path.resolve('.tmp/unit-capture')
 const CAPTURE_DIR = path.join(TMP, 'capture')
@@ -191,4 +192,32 @@ test('会话 id 里的路径字符被替换，不会写出目录', async () => {
   capture.record({ id: 'a/../../evil' }, row(1, 'turn/start', { turn: 1 }))
   await capture.flush()
   assert.deepEqual(fs.readdirSync(CAPTURE_DIR), ['a_.._.._evil.jsonl'])
+})
+
+test('会话中途采集不会把早期实例标为已采集', () => {
+  const coverage = captureCoverage([{ seq: 10, time: 100 }, { seq: 20, time: 200 }])
+  assert.deepEqual(coverage, { fromSeq: 10, toSeq: 20, since: 100 })
+  const instanceFromTo = (fromSeq, toSeq) => ({
+    trigger: { seq: fromSeq },
+    impact: { window: { fromSeq, toSeq } },
+  })
+  assert.equal(coverageForInstance(coverage, instanceFromTo(1, 5)), 'not-captured')
+  assert.equal(coverageForInstance(coverage, instanceFromTo(10, 20)), 'captured')
+  assert.equal(coverageForInstance(coverage, instanceFromTo(15, 25)), 'unavailable')
+  assert.equal(coverageForInstance(null, instanceFromTo(1, 5)), 'not-captured')
+})
+
+test('采集器按会话 cwd 取注册表快照', async () => {
+  fresh()
+  const asked = []
+  const capture = createCapture({
+    captureDir: CAPTURE_DIR,
+    registryProvider: cwd => {
+      asked.push(cwd)
+      return REGISTRY
+    },
+  })
+  capture.record({ id: 's-cwd', header: { id: 's-cwd', cwd: 'C:\\proj\\a' } }, row(1, 'turn/start', { turn: 1 }))
+  await capture.flush()
+  assert.deepEqual(asked, ['C:\\proj\\a'])
 })

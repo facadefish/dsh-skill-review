@@ -7,8 +7,7 @@
 | 依赖 | 要求 | 原因 |
 | --- | --- | --- |
 | Node.js | `>=24.9` | 使用 `node:zlib` 的 zstd 解码与原生 ESM/test runner；DSH 0.2.1-rc.2 起最低 Node 24.9 |
-| DSH | `>=0.2.2-rc.1 <0.3.0`（0.2.2 线） | 承接 0.2.2 的运行时上下文消息格式与 `engines` 约束；能力按 `host` 字段实际探测 |
-| DSH | `>=0.2.0-rc.2 <0.2.2`（0.2.1 线，插件 0.2.0） | 由 `legacy/v0.2.1` 冻结承接，见 §5 |
+| DSH | `>=0.2.1-rc.2 <0.3.0` | 单条支持线；能力按 `host` 字段实际探测，缺失的如实上报 |
 | 浏览器 | 支持 ES2022 与 CSS 变量的现代浏览器 | 页面只用 `--dsw-*` 主题变量，不引入外部资源 |
 
 ## 2. 平台
@@ -24,7 +23,7 @@ CI 矩阵见 `.github/workflows/ci.yml`：两个操作系统 × Node 24，单并
 ## 3. 数据格式
 
 - 会话日志：`session.v4.jsonl.zstd`，**多帧** zstd；解码器逐帧处理，坏行只计数不丢整份。
-- 索引 schema：`SCHEMA_VERSION = 2`。schema 变更必须同时改 `tests/e2e-corpus.test.mjs` 的写死断言。
+- 索引 schema：`SCHEMA_VERSION = 3`。schema 不一致的旧清单视为不可读，下次刷新全量重建，不做跨版本迁移。
 - manifest 是单个 JSON 文件；`revision` 用于增量刷新，不做跨版本迁移。
 
 ## 4. 从旧版升级
@@ -56,16 +55,9 @@ v0.2.0 起包名、插件 id、API 前缀与数据目录全部改为 `dsh-skill-
 - 复制失败（磁盘满、权限不足等）时插件回退到旧目录继续读写，并在宿主日志 `warn` 记 `legacy data dir migration failed (<code>)`，下次启动再试；历史索引不会在界面上消失。
 - 接管只搬目录，不改 schema：`SCHEMA_VERSION` 不一致的旧索引会在 status 里标过期并重建。
 
-## 5. 双版本线与自动分发
+## 5. 单条版本线
 
-仓库同时交付两条版本线，按用户 dsh 版本自动选择（`install/targets.json`）：
-
-| dsh 版本 | 插件版本 | 源码 | 说明 |
-| --- | --- | --- | --- |
-| `0.2.2-rc.1` ~ `<0.3.0` | `0.2.2` | 仓库根 | 含 0.2.2 适配：运行时上下文消息过滤、宿主能力上报、`/dev/rebuild` rev 透出 |
-| `0.2.0-rc.2` ~ `<0.2.2` | `0.2.0` | `legacy/v0.2.1` | 旧设计逐字节冻结，行为与 0.2.1 时代一致 |
-
-安装：`node install/run.mjs --profile <name>`，自动探测版本并选择；细节与退出码见 `docs/version-distribution.md`。不在两条区间内默认**拒绝安装**并打印支持矩阵。
+0.3.0 只有一条线：DSH `>=0.2.1-rc.2 <0.3.0`。旧的双版本分发（`legacy/` 冻结快照 + `install/` 按宿主版本选包）已删除，安装只剩 `link:` 与 `npm pack` 两条路。
 
 运行期还会做能力上报：`src/lib/compat.js` 从 `clientModules.graph().release.version` 读宿主版本；读不到时 `line` 为 `null`、`lineSource` 为 `unknown`，**不按能力猜版本线**。`/api/dsh-skill-review/status` 的 `host` 字段会如实列出缺失能力，页面据此隐藏不可用功能。
 

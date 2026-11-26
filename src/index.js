@@ -16,12 +16,11 @@ import {
 } from './lib/config.js'
 import { adoptLegacyDataDir } from './lib/datadir.js'
 import { ensureDirSync } from './lib/fsx.js'
-import { snapshotRegistry } from './lib/registry.js'
+import { createRegistryTracker } from './lib/registry.js'
 import { describeHost } from './lib/compat.js'
 import { createCapture } from './lib/capture.js'
 import { createIndexer } from './lib/indexer.js'
 import { createApi } from './lib/api.js'
-import { createAi } from './lib/ai.js'
 
 export const name = PLUGIN_ID
 export const version = PLUGIN_VERSION
@@ -30,6 +29,8 @@ export const inject = ['webServer']
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
 // `skills/change` 会成串到达（一次安装可能触发多次 provider 变更），合并成一次重读。
 const SKILLS_CHANGE_DEBOUNCE_MS = 500
+// 见过的 cwd：`skills/change` 没有载荷，只能把已知工作区各刷一次。
+const KNOWN_CWD_LIMIT = 64
 
 /**
  * 估算注入正文的 token 数。
@@ -81,9 +82,7 @@ export function apply(ctx, rawConfig) {
   const paths = layout(config.dataDir)
   ensureDirSync(config.dataDir)
   ensureDirSync(paths.capture)
-  ensureDirSync(paths.captureRegistry)
   ensureDirSync(paths.sessions)
-  ensureDirSync(paths.cacheAi)
 
   // 可选依赖：技能注册表、token 计量、客户端模块表都可能因为 profile 的精简
   // 配置而不存在。用 ctx.get 拿而不写进 inject，是为了让插件在缺服务时仍能
@@ -101,39 +100,35 @@ export function apply(ctx, rawConfig) {
   const host = describeHost({ skillsService, clientModules, webServer: ctx.webServer, workspaceChanges, tokenMeter })
 
   let registry = { at: Date.now(), hash: null, rows: [], error: null, complete: null }
+  // 注册表按 cwd 分开存：0.2.2 起技能视图是「全局层 + agent preset 层」合并的，
+  // 同一技能在不同项目里可能指向不同文件。拿 A 项目的快照解释 B 项目的调用是
+  // 错的事实，所以采集按会话 cwd 取。
+  const registryTracker = createRegistryTracker({ skillsService, logger })
   /**
-   * 刷新注册表快照。注意「空结果不覆盖旧快照」：宿主初始化早期 skills.list()
-   * 可能还没加载完，这时拿空表当事实会把已经采到的来源信息冲掉；只有拿到
-   * 非空行才整体替换，拿不到就只更新时间与错误信息。
+   * 刷新某个 cwd 的注册表快照。
+   *
+   * 注意「空结果不覆盖旧快照」由 tracker 保证：宿主初始化早期 skills.snapshot()
+   * 可能还没加载完，这时拿空表当事实会把已经采到的来源信息冲掉。
+   *
+   * 这里**不再**因为注册表晚到而重建历史索引：注册表是「现在」的事实，历史
+   * 实例只能靠采集时刻留下的记录或路径推定，用当前注册表回填历史等于伪造。
    */
-  let registryCalls = 0
-  let registryKicked = false
-  const refreshRegistry = async () => {
-    registryCalls += 1
-    const before = registry.rows.length
-    const next = await snapshotRegistry(skillsService, { cwd: process.cwd(), at: Date.now(), logger })
+  const refreshRegistry = async (cwd = process.cwd()) => {
+    const next = await registryTracker.refresh(cwd)
     if (next && Array.isArray(next.rows) && next.rows.length > 0) registry = next
     else if (next) registry = { ...registry, at: next.at, error: next.error ?? registry.error }
-    // 服务晚到（启动瞬间拿空表，重试才拿到）时补一次索引刷新：不补的话，
-    // 「来源」要等下一个刷新周期才会从路径推断升级成注册表事实，而首次建索引
-    // 恰好发生在这段空窗里。只在重试成功后补，且只补一次，不与启动刷新打架。
-    if (!registryKicked && registryCalls > 1 && before === 0 && registry.rows.length > 0) {
-      registryKicked = true
-      try {
-        // 启动那次索引通常还在跑，而 refresh() 在任务在飞时只会把现有任务原样返回：
-        // 当场踢这一脚会落空，「来源」要等到下一个刷新周期（默认 5 分钟）才升级。
-        // 先等当前任务收尾再补一次，保证用的是刚拿到的注册表快照。
-        void indexer
-          .waitForIdle()
-          .then(() => indexer.refresh('incremental'))
-          .catch(error => warn(`post-registry index refresh failed: ${error?.message ?? error}`))
-      } catch (error) {
-        warn(`post-registry index refresh failed: ${error?.message ?? error}`)
-      }
-    }
     return registry
   }
-  const registryProvider = () => registry
+  const registryProvider = cwd => registryTracker.get(cwd) ?? registry
+  // 见过的 cwd：`skills/change` 没有载荷，只能把已知工作区各刷一次。
+  // 上限防止长跑进程被大量临时工作区撑爆内存（只影响刷新范围，不影响已采数据）。
+  const knownCwds = new Set([process.cwd()])
+  const rememberCwd = cwd => {
+    if (typeof cwd !== 'string' || cwd.length === 0) return
+    knownCwds.delete(cwd)
+    knownCwds.add(cwd)
+    while (knownCwds.size > KNOWN_CWD_LIMIT) knownCwds.delete(knownCwds.values().next().value)
+  }
 
   const capture = createCapture({
     captureDir: paths.capture,
@@ -162,13 +157,10 @@ export function apply(ctx, rawConfig) {
     maxSessions: config.index.maxSessions,
   })
 
-  const ai = createAi({ dataDir: config.dataDir, config: config.ai, logger })
-
   const api = createApi({
     indexer,
     capture,
     config,
-    ai,
     clientModules,
     registryProvider,
     host,
@@ -190,6 +182,7 @@ export function apply(ctx, rawConfig) {
   ctx.effect(() => {
     const off = ctx.on('session/event', (session, event) => {
       try {
+        rememberCwd(session?.cwd ?? session?.header?.cwd)
         void capture.record(session, event)
       } catch (error) {
         warn(`capture callback failed: ${error?.message ?? error}`)
@@ -211,8 +204,10 @@ export function apply(ctx, rawConfig) {
   const REGISTRY_RETRY_MS = [1500, 4000, 10000]
   ctx.effect(() => {
     const timers = []
-    const refresh = () => {
-      void refreshRegistry().catch(error => warn(`registry snapshot failed: ${error?.message ?? error}`))
+    const refresh = (session) => {
+      const cwd = session?.cwd ?? session?.header?.cwd ?? process.cwd()
+      rememberCwd(cwd)
+      void refreshRegistry(cwd).catch(error => warn(`registry snapshot failed: ${error?.message ?? error}`))
     }
     refresh()
     for (const delay of REGISTRY_RETRY_MS) {
@@ -241,8 +236,9 @@ export function apply(ctx, rawConfig) {
       timer = setTimeout(() => {
         timer = null
         const before = registry.hash
-        void refreshRegistry()
+        void Promise.all([...knownCwds].map(cwd => refreshRegistry(cwd)))
           .then(() => {
+            // 注册表变了才重算索引：不变时重算只是白烧 CPU。
             if (registry.hash === before) return undefined
             return indexer.waitForIdle().then(() => indexer.refresh('incremental'))
           })
@@ -327,7 +323,6 @@ export function apply(ctx, rawConfig) {
     capture,
     indexer,
     api,
-    ai,
     registryProvider,
     refreshRegistry,
     host,

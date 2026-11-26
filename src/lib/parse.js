@@ -8,29 +8,26 @@
  *
  * @module lib/parse
  */
-import crypto from 'node:crypto'
+import { catalogDigest, republishCount } from './catalog.js'
+import {
+  buildInstances,
+  buildTimeline,
+  blankRanges,
+  countInstances,
+  failureRate,
+} from './instances.js'
+import { excerpt, extractContent, resourceBaseOf, sha256, textOf, versionOf } from './text.js'
+import { SCHEMA_VERSION } from './config.js'
 
-/** 目录条目哈希：排序后 `name + description` 拼接（决策 #4）。 */
-export function catalogDigest(entries) {
-  const rows = entries.map(e => `${e.name}\u0000${e.description ?? ''}`).sort()
-  return sha256(rows.join('\n'))
-}
+// 纯文本与实例构建已拆到独立模块（断开 parse↔instances 循环依赖）；
+// 这里重新导出，保持既有调用方与测试的导入路径不变。
+export { blankRanges, buildInstances, buildTimeline, countInstances, excerpt, extractContent, failureRate, resourceBaseOf, sha256, textOf, versionOf }
 
-export function sha256(text) {
-  return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex')
-}
+// 目录哈希与重发口径归 `catalog.js` 统一维护；这里保留导出，
+// 让既有调用方（测试、扫描器对照）继续从 parse 取到同一个函数。
+export { catalogDigest }
 
 /** `message.content[]` 里所有 `text` 块直接拼起来（渲染文本就是事实来源）。 */
-export function textOf(message) {
-  const parts = message?.content
-  if (!Array.isArray(parts)) return ''
-  let out = ''
-  for (const part of parts) {
-    if (part && typeof part.text === 'string') out += part.text
-  }
-  return out
-}
-
 /** 会话项目名：cwd 尾段；未知 cwd 归「未命名项目」（§11.15）。 */
 export function projectOf(cwd) {
   if (!cwd || typeof cwd !== 'string') return '未命名项目'
@@ -82,59 +79,6 @@ const RESOURCES_CLOSE = '</skill_resources>'
  * @param {string} text
  * @returns {{body: string, chars: number, hash: string, resourceBase: object|null, version: string|null}}
  */
-/**
- * 从 `tool/result` 的渲染文本里拆出正文、资源头、版本。
- *
- * 关闭标签用 lastIndexOf 而不是 indexOf：正文里完全可能出现
- * `<skill_instructions>` 字样（比如讲解 skill 格式的文档），从后往前找
- * 才能把最后一个真正的闭合标签当边界。找不到标签时退化为整段文本，
- * 这样异常渲染也不会丢掉内容——大不了多算几个字符。
- */
-export function extractContent(text) {
-  const source = String(text ?? '')
-  const open = source.indexOf(INSTRUCTIONS_OPEN)
-  const close = source.lastIndexOf(INSTRUCTIONS_CLOSE)
-  const body = open >= 0 && close > open
-    ? source.slice(open + INSTRUCTIONS_OPEN.length, close).trim()
-    : source.trim()
-
-  const resOpen = source.indexOf(RESOURCES_OPEN)
-  const resClose = source.indexOf(RESOURCES_CLOSE)
-  const resources = resOpen >= 0 && resClose > resOpen
-    ? source.slice(resOpen + RESOURCES_OPEN.length, resClose)
-    : ''
-
-  return {
-    body,
-    chars: source.length,
-    hash: sha256(body.length > 0 ? body : source),
-    resourceBase: resourceBaseOf(resources, source),
-    version: versionOf(body),
-  }
-}
-
-/**
- * 资源头 → `SkillResourceBase`（§4 形态）。识别顺序就是确定性顺序：
- * 目录（最强，能直接定位文件）→ provider（不透明，只能说「由谁托管」）→
- * URL（网络资源）。都没有就是 null，界面显示「不可获得」，不猜。
- */
-export function resourceBaseOf(resourcesText, fullText = '') {
-  const dirMatch = /Base directory for this skill:\s*(.+)/.exec(resourcesText)
-  if (dirMatch) return { kind: 'directory', path: dirMatch[1].trim() }
-  const providerMatch = /managed by provider\s+"([^"]+)"/.exec(resourcesText)
-  if (providerMatch) return { kind: 'opaque', description: providerMatch[1] }
-  const urlMatch = /https?:\/\/[^\s)>\]]+/.exec(resourcesText || fullText)
-  if (urlMatch) return { kind: 'url', url: urlMatch[0] }
-  return null
-}
-
-/** frontmatter 式 `version: x`（只在前 4KB 里找，避免正文误命中）。 */
-export function versionOf(body) {
-  const head = String(body ?? '').slice(0, 4096)
-  const match = /^\s*version:\s*([^\s#]+)\s*$/m.exec(head)
-  return match ? match[1] : null
-}
-
 /**
  * 路径前缀 → `source`（§4 历史反推规则，标「推定」）。
  * @param {string} path
@@ -191,10 +135,7 @@ export function analyzeSession(header, events, meta = {}) {
   let lastTime = header?.createdAt ?? null
   const turns = new Map()
 
-  /** 与扫描器同口径的失败计数：`result.error` 非空。 */
-  let failures = 0
   let catalogChars = 0
-  let republish = 0
 
   for (const event of events) {
     if (!event || typeof event !== 'object') continue
@@ -230,7 +171,6 @@ export function analyzeSession(header, events, meta = {}) {
         const entries = Array.isArray(source.entries)
           ? source.entries.map(x => ({ name: String(x?.name ?? ''), description: String(x?.description ?? '') }))
           : []
-        if (source.update === true) republish += 1
         catalogChars += text.length
         catalogs.push({
           seq: event.seq,
@@ -292,9 +232,8 @@ export function analyzeSession(header, events, meta = {}) {
         code: data.error?.code ?? null,
         reason: String(data.error?.reason ?? data.error?.message ?? data.error ?? ''),
       }
-      // 与扫描器同口径：失败只算「匹配到 skill 调用」的结果，别的工具报错
-      // 不属于本产品的观测面。
-      if (error && call) failures += 1
+      // 失败只算「匹配到 skill 调用」的结果（别的工具报错不属于观测面）；
+      // 计数统一由 countInstances() 从实例上得出，这里不再单独累加。
       if (call) {
         const content = extractContent(text)
         results.push({
@@ -390,19 +329,24 @@ export function analyzeSession(header, events, meta = {}) {
   }
 
   const instances = buildInstances({
-    loads, results, invocations, plans, todoWrites, assistant, users, workspace, turns, compactions, toolCalls,
+    loads, results, invocations, plans, todoWrites, assistant, users, workspace, turns, compactions, toolCalls, catalogs,
   })
+  // 调用/失败/目录关系的计数只有一套实现，会话行、技能聚合与总览都读这里。
+  const counts = countInstances(instances)
 
   const title = titleEvents.length > 0 ? titleEvents[titleEvents.length - 1].title : null
   const firstUserText = users.length > 0 ? users[0].text : (invocations[0]?.text ?? '')
   const lastUserText = users.length > 0 ? users[users.length - 1].text : ''
 
+  const republish = republishCount(catalogs)
   const turnList = [...turns.values()].sort((a, b) => (a.turn ?? 0) - (b.turn ?? 0))
   const blanks = blankRanges(turnList, instances)
   const timeline = buildTimeline({ catalogs, invocations, loads, results, compactions, workspace, instances })
 
   return {
-    schemaVersion: 1,
+    // 直接调用 analyzeSession() 的人（verify-real.mjs、单测）拿到的记录也必须
+    // 是当前 schema，不能只有 slimRecord() 落盘时才被覆盖成 3。
+    schemaVersion: SCHEMA_VERSION,
     session: {
       id: sessionId,
       title,
@@ -428,9 +372,14 @@ export function analyzeSession(header, events, meta = {}) {
       catalogs: catalogs.length,
       republish,
       catalogChars,
-      modelLoads: loads.length,
-      userLoads: invocations.length,
-      failures,
+      loads: counts.loads,
+      userLoads: counts.userLoads,
+      completed: counts.completed,
+      pending: counts.pending,
+      failures: counts.failures,
+      duplicates: counts.duplicates,
+      outsideCatalogLoads: counts.outsideCatalogLoads,
+      unobservableCatalogLoads: counts.unobservableCatalogLoads,
       results: results.length,
       instances: instances.length,
     },
@@ -456,11 +405,6 @@ export function analyzeSession(header, events, meta = {}) {
   }
 }
 
-export function excerpt(text, limit = 200) {
-  const clean = String(text ?? '').replace(/\s+/g, ' ').trim()
-  return clean.length > limit ? `${clean.slice(0, limit)}…` : clean
-}
-
 /** 工具名直方图（任务类型推断的输入）。 */
 export function toolHistogram(events) {
   const hist = {}
@@ -471,299 +415,4 @@ export function toolHistogram(events) {
     hist[name] = (hist[name] ?? 0) + 1
   }
   return hist
-}
-
-/**
- * 实例：一次触发 + 加载 + 窗口内的后续行为。
- *
- * 窗口口径（用户拍板）：`tool/call → tool/result → 同 turn 后续 tool/call 与
- * assistant/message，直到 turn/end`。跨轮续用不新开实例，但把下一轮开头
- * 的行为记在 `impact.carryOver` 里并标成「关联行为」。
- */
-/**
- * 实例：一次触发 + 加载 + 窗口内的后续行为。
- *
- * 窗口口径（用户拍板）：`tool/call → tool/result → 同 turn 后续 tool/call 与
- * assistant/message，直到 turn/end`。跨轮续用不新开实例，但把下一轮开头
- * 的行为记在 `impact.carryOver` 里并标成「关联行为」。
- *
- * 实现要点：窗口内只看「结果之后、本轮结束之前」的事件；`stateAt(seq)`
- * 回放计划模式与待办到最后一次写入，`lastBefore` 找触发前最近的一条
- * 用户/助手文本——两者都只回答「当时是什么样」，不推断为什么。
- */
-export function buildInstances(input) {
-  const { loads, results, invocations, plans, todoWrites, assistant, users, workspace, turns, compactions, toolCalls } = input
-  const instances = []
-  const resultByCall = new Map()
-  for (const result of results) {
-    if (result.callId && !resultByCall.has(result.callId)) resultByCall.set(result.callId, result)
-  }
-
-  const stateAt = (seq) => {
-    let planMode = null
-    for (const plan of plans) if (plan.seq <= seq) planMode = plan.active
-    let todos = []
-    for (const write of todoWrites) if (write.seq <= seq) todos = write.todos
-    return { planMode, todos }
-  }
-  const lastBefore = (list, seq, predicate = () => true) => {
-    let found = null
-    for (const row of list) if (row.seq < seq && predicate(row)) found = row
-    return found
-  }
-  const turnEndOf = (turn) => (turn === null ? null : (turns.get(turn)?.endSeq ?? null))
-
-  const make = (trigger, result) => {
-    const startSeq = result?.seq ?? trigger.seq
-    const turn = trigger.turn ?? null
-    const endSeq = turnEndOf(turn)
-    const inWindow = (seq) => seq > startSeq && (endSeq === null || seq <= endSeq)
-    const assistantAfter = assistant.filter(a => inWindow(a.seq))
-    const toolsAfter = toolCalls.filter(c => inWindow(c.seq)).map(c => c.name)
-    const filesAfter = []
-    for (const change of workspace) if (inWindow(change.seq)) filesAfter.push(...change.files.map(file => file.display || file.path))
-    const nextAssistant = assistantAfter.find(a => a.text.trim().length > 0) ?? null
-    const shadowed = compactions.find(c => Array.isArray(c.shadowed) && c.shadowed.includes(startSeq))
-    const moment = stateAt(trigger.seq)
-    const userMsg = lastBefore(users, trigger.seq)
-    const assistMsg = lastBefore(assistant, trigger.seq, a => a.text.trim().length > 0)
-    const hasText = assistantAfter.some(a => a.text.trim().length > 0)
-
-    return {
-      id: `i-${trigger.seq}`,
-      skill: trigger.name,
-      trigger: {
-        kind: trigger.kind,
-        callId: trigger.callId ?? null,
-        args: trigger.args ?? null,
-        seq: trigger.seq,
-        time: trigger.time ?? null,
-        turn,
-        step: trigger.step ?? null,
-        userSeq: userMsg?.seq ?? null,
-        assistantSeq: assistMsg?.seq ?? null,
-      },
-      load: result
-        ? {
-            seq: trigger.seq,
-            resultSeq: result.seq,
-            ok: result.ok,
-            error: result.error,
-            ms: result.ms,
-            chars: result.chars,
-            contentHash: result.contentHash,
-            version: result.version,
-            resourceBase: result.resourceBase,
-            source: null,
-            provider: null,
-            path: result.resourceBase?.kind === 'directory' ? joinSkillPath(result.resourceBase.path) : null,
-            emptyContent: result.emptyContent,
-            tier: 'direct',
-          }
-        : {
-            seq: trigger.seq,
-            resultSeq: null,
-            ok: null,
-            error: null,
-            ms: null,
-            chars: null,
-            contentHash: null,
-            version: null,
-            resourceBase: null,
-            source: null,
-            provider: null,
-            path: null,
-            emptyContent: false,
-            tier: 'direct',
-          },
-      moment: {
-        turn,
-        step: trigger.step ?? null,
-        planMode: moment.planMode,
-        todos: moment.todos,
-        userText: userMsg ? excerpt(userMsg.text, 400) : (trigger.kind === 'user' ? excerpt(trigger.text, 400) : ''),
-        assistantText: assistMsg ? excerpt(assistMsg.text, 400) : '',
-      },
-      impact: {
-        window: { fromSeq: startSeq, toSeq: endSeq },
-        nextAssistantSeq: nextAssistant?.seq ?? null,
-        assistantExcerpt: nextAssistant ? excerpt(nextAssistant.text, 240) : '',
-        assistantChars: assistantAfter.reduce((a, x) => a + x.text.length, 0),
-        toolsAfter,
-        files: dedupe(filesAfter),
-        carryOver: [],
-        compactedAt: shadowed ? shadowed.seq : null,
-      },
-      activity: !result ? 'pending'
-        : result.error ? 'failed'
-          : (hasText || toolsAfter.length > 0) ? 'visible'
-            : 'no-activity',
-      notes: [],
-    }
-  }
-
-  // 模型加载
-  for (const load of loads) {
-    const result = resultByCall.get(load.callId) ?? null
-    instances.push(make({ ...load, kind: 'model' }, result))
-  }
-  // 用户显式调用：内容来自 user/message 本身
-  for (const invoke of invocations) {
-    const content = extractContent(invoke.text)
-    const pseudo = {
-      seq: invoke.seq,
-      time: invoke.time,
-      turn: invoke.turn,
-      step: invoke.step,
-      callId: null,
-      skill: invoke.name,
-      ok: true,
-      error: null,
-      chars: invoke.text.length,
-      body: content.body,
-      contentHash: content.hash,
-      resourceBase: content.resourceBase,
-      version: content.version,
-      emptyContent: content.body.length < 20,
-      ms: null,
-      fromUser: true,
-    }
-    instances.push(make({ ...invoke, kind: 'user', text: invoke.text }, pseudo))
-  }
-  instances.sort((a, b) => a.trigger.seq - b.trigger.seq)
-
-  // 跨轮续用：下一轮开头、下一次加载之前的行为，只算「关联行为」。
-  for (const instance of instances) {
-    const turn = instance.trigger.turn
-    if (turn === null) continue
-    const next = turn + 1
-    const boundaries = instances.filter(other => other.trigger.turn === next).map(other => other.trigger.seq)
-    const boundary = boundaries.length > 0 ? Math.min(...boundaries) : Number.POSITIVE_INFINITY
-    instance.impact.carryOver = toolCalls
-      .filter(call => call.turn === next && call.seq < boundary)
-      .map(call => call.name)
-      .slice(0, 16)
-  }
-
-  // 同会话同 skill：序号、内容哈希重复（同哈希 = 重复注入）
-  const bySkill = new Map()
-  for (const instance of instances) {
-    const rows = bySkill.get(instance.skill) ?? []
-    rows.push(instance)
-    bySkill.set(instance.skill, rows)
-  }
-  for (const [skill, rows] of bySkill) {
-    rows.forEach((instance, index) => {
-      instance.ordinal = index + 1
-      instance.repeat = index > 0
-      const prior = rows.slice(0, index).filter(row => row.load.contentHash && row.load.contentHash === instance.load.contentHash)
-      instance.sameContentAs = prior.length > 0 ? prior[prior.length - 1].id : null
-      instance.injectionDuplicate = prior.length > 0
-      if (instance.repeat) instance.notes.push(`同会话第 ${index + 1} 次加载`)
-      if (instance.injectionDuplicate) instance.notes.push('同哈希内容再次注入')
-      if (instance.load.emptyContent) instance.notes.push('正文为空')
-      if (instance.impact.compactedAt) instance.notes.push('注入后被压缩')
-    })
-  }
-  return instances
-}
-function joinSkillPath(dir) {
-  if (!dir) return null
-  return /\.(md|markdown)$/i.test(dir) ? dir : `${dir.replace(/[\\/]+$/, '')}/SKILL.md`
-}
-
-function dedupe(list) {
-  return [...new Set(list.filter(Boolean))]
-}
-
-/**
- * 没有 skill 活动的 turn 区段（会话页的灰色区间）。以 turn 为单位而不是
- * 以时间为单位：日志里 turn 边界是确定的，秒数要跨事件相减、还会被等待
- * 用户输入拉长，容易被误读成「空转了 8 小时」。相邻的空白 turn 合并成一段。
- */
-export function blankRanges(turns, instances) {
-  const active = new Set(instances.map(i => i.trigger.turn).filter(t => t !== null))
-  const ranges = []
-  let open = null
-  for (const turn of turns) {
-    if (active.has(turn.turn)) {
-      if (open) { ranges.push(open); open = null }
-      continue
-    }
-    if (!open) open = { fromTurn: turn.turn, toTurn: turn.turn, fromSeq: turn.startSeq, toSeq: turn.endSeq, turns: 0 }
-    open.toTurn = turn.turn
-    open.toSeq = turn.endSeq ?? open.toSeq
-    open.turns += 1
-  }
-  if (open) ranges.push(open)
-  return ranges
-}
-
-/** 共同时间轴：目录版本、触发、加载、压缩、文件。 */
-export function buildTimeline({ catalogs, invocations, loads, results, compactions, workspace, instances }) {
-  const rows = []
-  catalogs.forEach((catalog, index) => {
-    rows.push({
-      seq: catalog.seq,
-      time: catalog.time,
-      turn: catalog.turn,
-      step: catalog.step,
-      type: 'catalog',
-      label: `目录 v${index + 1}（${catalog.entries.length} 项${catalog.update ? '，整表替换' : ''}）`,
-      detail: { entries: catalog.entries.length, chars: catalog.chars, hash: catalog.hash },
-    })
-  })
-  for (const instance of instances) {
-    rows.push({
-      seq: instance.trigger.seq,
-      time: instance.trigger.time,
-      turn: instance.trigger.turn,
-      step: instance.trigger.step,
-      type: instance.trigger.kind === 'user' ? 'invoke' : 'load',
-      skill: instance.skill,
-      instanceId: instance.id,
-      label: `${instance.skill} · ${instance.trigger.kind === 'user' ? '用户调用' : '模型触发'}${instance.repeat ? ' · 重复' : ''}`,
-      detail: { ok: instance.load.ok, chars: instance.load.chars, hash: instance.load.contentHash },
-    })
-    if (instance.load.resultSeq !== null) {
-      rows.push({
-        seq: instance.load.resultSeq,
-        time: results.find(r => r.seq === instance.load.resultSeq)?.time ?? null,
-        turn: instance.trigger.turn,
-        step: instance.trigger.step,
-        type: 'result',
-        skill: instance.skill,
-        instanceId: instance.id,
-        label: `${instance.skill} · ${instance.load.ok ? '载入完成' : '载入失败'}`,
-        detail: { chars: instance.load.chars },
-      })
-    }
-  }
-  for (const compact of compactions) {
-    rows.push({
-      seq: compact.seq,
-      time: compact.time,
-      turn: compact.turn,
-      type: 'compact',
-      label: `${compact.kind === 'summary' ? '压缩摘要' : '裁剪'}（${compact.shadowed.length} 条事件）`,
-      detail: { shadowed: compact.shadowed.length, tokens: compact.shadowedTokens },
-    })
-  }
-  for (const change of workspace) {
-    rows.push({
-      seq: change.seq,
-      time: change.time,
-      turn: change.turn,
-      type: 'files',
-      label: `文件变化 ${change.files.length} 个`,
-      detail: { files: change.files.slice(0, 20) },
-    })
-  }
-  for (const invoke of invocations) {
-    if (!instances.some(i => i.trigger.kind === 'user' && i.trigger.seq === invoke.seq)) {
-      rows.push({ seq: invoke.seq, time: invoke.time, turn: invoke.turn, step: invoke.step, type: 'invoke', skill: invoke.name, label: `${invoke.name} · 用户调用`, detail: {} })
-    }
-  }
-  rows.sort((a, b) => a.seq - b.seq)
-  return rows
 }

@@ -57,7 +57,8 @@ const nameOf = (source) => {
   return `${p}${source?.name ?? '?'}`
 }
 
-const digestOf = (entries) => entries.map(e => `${e.name}\u0000${e.description}`).join('\n')
+// 与 src/lib/catalog.js 同口径：排序后拼接，顺序变化不算版本变化。
+const digestOf = (entries) => entries.map(e => `${e.name}\u0000${e.description ?? ''}`).sort().join('\n')
 
 const sessions = []
 const files = walk(ROOT)
@@ -126,7 +127,9 @@ for (const file of files) {
 // ---- 汇总 ----
 const perSession = []
 for (const s of sessions) {
-  const republish = s.catalogs.filter(c => c.update).length
+  // republish 按相邻哈希比较：整表替换但内容没变不算重发。
+  const republish = s.catalogs.slice(1).filter((current, index) =>
+    digestOf(s.catalogs[index].entries) !== digestOf(current.entries)).length
   const events = []
   for (let i = 1; i < s.catalogs.length; i += 1) {
     const prev = s.catalogs[i - 1]

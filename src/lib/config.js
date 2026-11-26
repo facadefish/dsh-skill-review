@@ -12,9 +12,9 @@ import os from 'node:os'
 import path from 'node:path'
 
 export const PLUGIN_ID = 'dsh-skill-review'
-export const PLUGIN_VERSION = '0.2.2'
+export const PLUGIN_VERSION = '0.3.0'
 /** 落盘格式版本；结构一变就 +1，旧数据在 status 里会标 schema 过期。 */
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 /** 默认数据目录名（`<dshHome>/skill-review`）；旧版本用 insight 后缀，见 `lib/datadir`。 */
 export const DATA_DIR_NAME = 'skill-review'
 
@@ -22,7 +22,6 @@ export const DEFAULTS = Object.freeze({
   dataDir: '',
   sessionsRoot: '',
   capture: Object.freeze({ enabled: true }),
-  ai: Object.freeze({ enabled: false, model: '' }),
   index: Object.freeze({ autoRefresh: true }),
 })
 
@@ -73,7 +72,6 @@ export function normalizeConfig(raw, options = {}) {
   const sessionsRoot = sessionsRaw ? path.resolve(cwd, sessionsRaw) : path.join(dshHome, 'sessions')
 
   const capture = asObject(source.capture)
-  const ai = asObject(source.ai)
   const index = asObject(source.index)
 
   return {
@@ -81,10 +79,6 @@ export function normalizeConfig(raw, options = {}) {
     sessionsRoot,
     dshHome,
     capture: { enabled: asBool(capture.enabled, DEFAULTS.capture.enabled) },
-    ai: {
-      enabled: asBool(ai.enabled, DEFAULTS.ai.enabled),
-      model: asString(ai.model, DEFAULTS.ai.model),
-    },
     index: {
       autoRefresh: asBool(index.autoRefresh, DEFAULTS.index.autoRefresh),
       maxSessions: Number.isFinite(index.maxSessions) && index.maxSessions > 0
@@ -94,7 +88,7 @@ export function normalizeConfig(raw, options = {}) {
   }
 }
 
-/** 数据目录内的固定布局（§5）。 */
+/** 数据目录内的固定布局（§5）。没有 AI 缓存目录：这一版没有会写它的功能。 */
 export function layout(dataDir) {
   return {
     root: dataDir,
@@ -102,7 +96,5 @@ export function layout(dataDir) {
     manifest: path.join(dataDir, 'manifest.json'),
     sessions: path.join(dataDir, 'sessions'),
     capture: path.join(dataDir, 'capture'),
-    captureRegistry: path.join(dataDir, 'capture', 'registry'),
-    cacheAi: path.join(dataDir, 'cache', 'ai'),
   }
 }

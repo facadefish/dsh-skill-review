@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>技能洞察 · 项目说明书</title>
+<title>技能洞察 · 项目说明书（0.1.0 历史版本）</title>
 <style>
   :root {
     --paper: #fbf9f6;
@@ -178,15 +178,48 @@
     section { break-inside: avoid; }
     nav.toc { display: none; }
   }
+
+  /* 历史版本横幅：只在 docs/explainer.html 里用，说明这份文档已过期。 */
+  .legacy-banner {
+    margin: 0 0 28px;
+    padding: 16px 18px;
+    border: 1px solid #d9a441;
+    border-left-width: 5px;
+    border-radius: 8px;
+    background: #fdf6e7;
+    color: #4a3a14;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .legacy-banner b { color: #7a4f00; }
+  .legacy-banner code {
+    background: #f4e6c6;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .legacy-banner { background: #3a2f14; border-color: #a8822e; color: #f0e2bf; }
+    .legacy-banner b { color: #ffd479; }
+    .legacy-banner code { background: #4d3d18; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
 
+<div class="legacy-banner" role="note">
+  <b>这是 0.1.0 的历史说明书，描述的行为已不再成立。</b>
+  当前版本是 0.3.0「克制观察器」：任务类型与任务阶段（推定）已删除、AI 归纳接口（<code>POST /ai/summarize</code>）已删除、
+  双版本分发包已删除，目录状态改为按事件序号重放，证据改为稳定代码（<code>kind/source/reason</code>）。
+  现行行为请以仓库根目录的 <code>README.md</code>、<code>docs/architecture.md</code> 与 <code>CHANGELOG.md</code> 为准；
+  本页保留仅作历史对照，不再是入口。
+</div>
+
 <header class="hero">
   <h1>技能洞察 <span style="font-weight:400;color:var(--ink-3);font-size:20px">Skill Insight</span></h1>
   <p class="sub">把 DeepSeek Harness 会话日志里「技能目录曝光 → 模型触发 → 加载结果」的碎片，整理成一个可以四层下钻的事实页面。</p>
-  <p class="meta">版本 0.1.0 · 随包发布 16 个文件 / 196,455 字节（本说明书不计入包内）· 80 条测试 · 只读日志，不写会话历史 · 本机 DSH 0.2.1-rc.5</p>
+  <p class="meta">版本 0.1.0（历史）· 只读日志，不写会话历史 · 本机 DSH 0.2.1-rc.5</p>
   <div class="badges">
     <span class="badge">不改 Harness 核心</span>
     <span class="badge">不追加事件类型</span>

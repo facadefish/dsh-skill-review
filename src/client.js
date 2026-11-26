@@ -90,6 +90,7 @@ window.__ModuleLoader__.load({
         'label.duplicates': '重复',
         'label.chars': '注入字符',
         'label.catalogMessages': '目录消息',
+        'label.catalogRevisions': '目录版本',
         'label.catalogChars': '目录字符',
         'label.republish': '重复发布',
         'label.triggerRate': '触发率',
@@ -100,8 +101,20 @@ window.__ModuleLoader__.load({
         'label.tier': '证据',
         'label.summary': '结论',
         'label.trend': '按周',
-        'label.phases': '任务阶段（推定）',
-        'label.taskTypes': '任务类型（推定）',
+        'label.sources': '来源',
+        'label.catalogStatus': '目录状态',
+        'catalog.in-catalog': '目录内',
+        'catalog.outside-catalog': '目录外',
+        'catalog.unobservable': '不可观察',
+        'label.capture': '采集覆盖',
+        'evidence.kind.fact': '直接记录',
+        'evidence.kind.association': '关联行为',
+        'evidence.kind.inference': '推定',
+        'evidence.kind.estimate': '估算',
+        'evidence.kind.missing': '缺失',
+        'evidence.reason.not-captured': '当时未安装插件',
+        'evidence.reason.unobservable': '不可观察',
+        'evidence.reason.unavailable': '不可获得',
         'label.topSkills': '加载最多的技能',
         'label.untriggered': '曝光但没触发',
         'label.coParticipants': '同会话一起加载',
@@ -120,7 +133,6 @@ window.__ModuleLoader__.load({
         'badge.capture': '仅采集',
         'badge.user': '用户显式调用',
         'settings.capture': '旁路采集',
-        'settings.ai': 'AI 归纳',
         'settings.on': '开',
         'settings.off': '关',
         'settings.note': '取值来自插件配置，改配置需要编辑插件条目后重启宿主。',
@@ -149,6 +161,7 @@ window.__ModuleLoader__.load({
         'label.duplicates': 'Duplicates',
         'label.chars': 'Injected chars',
         'label.catalogMessages': 'Catalog messages',
+        'label.catalogRevisions': 'Catalog revisions',
         'label.catalogChars': 'Catalog chars',
         'label.republish': 'Republished',
         'label.triggerRate': 'Trigger rate',
@@ -159,8 +172,20 @@ window.__ModuleLoader__.load({
         'label.tier': 'Evidence',
         'label.summary': 'Summary',
         'label.trend': 'By week',
-        'label.phases': 'Task phase (inferred)',
-        'label.taskTypes': 'Task type (inferred)',
+        'label.sources': 'Sources',
+        'label.catalogStatus': 'Catalog state',
+        'catalog.in-catalog': 'In catalog',
+        'catalog.outside-catalog': 'Outside catalog',
+        'catalog.unobservable': 'Unobservable',
+        'label.capture': 'Capture coverage',
+        'evidence.kind.fact': 'Fact',
+        'evidence.kind.association': 'Associated',
+        'evidence.kind.inference': 'Inferred',
+        'evidence.kind.estimate': 'Estimated',
+        'evidence.kind.missing': 'Missing',
+        'evidence.reason.not-captured': 'Not captured',
+        'evidence.reason.unobservable': 'Unobservable',
+        'evidence.reason.unavailable': 'Unavailable',
         'label.topSkills': 'Most loaded skills',
         'label.untriggered': 'Exposed, never loaded',
         'label.coParticipants': 'Loaded in the same session',
@@ -179,7 +204,6 @@ window.__ModuleLoader__.load({
         'badge.capture': 'Capture only',
         'badge.user': 'Explicit call',
         'settings.capture': 'Side-channel capture',
-        'settings.ai': 'AI summary',
         'settings.on': 'on',
         'settings.off': 'off',
         'settings.note': 'Values come from plugin config; edit the plugin entry and restart the host to change them.',
@@ -328,10 +352,43 @@ window.__ModuleLoader__.load({
     // 这一层只负责「长得一样」，不碰数据形状。视图里出现重复的卡片/表格/
     // 空状态时，先看能不能落到这里，避免每个页面各写一套。
 
-    /** 证据档位小标签（直接记录 / 关联行为 / 推定 / 不可观察 / 估算）。 */
-    function Tier(props) {
-      const value = props.value || '直接记录'
-      return h('span', { className: 'dsi-tier', 'data-tier': value }, value)
+    /**
+     * 证据小标签。输入是接口给的稳定代码 `{kind, source, reason, at}`，
+     * 不是中文字面量：文案由字典决定，样式由 data-kind / data-reason 决定，
+     * 两边都不依赖另一边的拼写。
+     */
+    function Evidence(props) {
+      const value = props.value
+      if (!value || !value.kind) return null
+      const key = value.kind === 'missing' ? `evidence.reason.${value.reason}` : `evidence.kind.${value.kind}`
+      return h('span', {
+        className: 'dsi-tier',
+        'data-kind': value.kind,
+        'data-reason': value.reason || undefined,
+      }, T(key))
+    }
+
+    // 下面四个只用于「同一份证据要在一个列表里重复标」的场合：
+    // 证据的判断在后端，客户端不重新推断，只是把已给的结论复用一次。
+    function factEvidence(source = 'log') {
+      return { kind: 'fact', source, reason: null, at: null }
+    }
+    function inferenceEvidence(source = 'path') {
+      return { kind: 'inference', source, reason: null, at: null }
+    }
+    function missingEvidence(reason) {
+      return { kind: 'missing', source: null, reason, at: null }
+    }
+    function catalogEvidenceFor(catalog) {
+      if (!catalog) return missingEvidence('unavailable')
+      if (catalog.status === 'unobservable') return missingEvidence('unobservable')
+      return factEvidence('log')
+    }
+    function catalogText(catalog) {
+      if (!catalog) return T('evidence.reason.unavailable')
+      const key = `catalog.${catalog.status}`
+      const text = T(key)
+      return text === key ? T('evidence.reason.unobservable') : text
     }
 
     function Badge(props) {
@@ -416,7 +473,7 @@ window.__ModuleLoader__.load({
     //          目录字符/触发率/失败率；比率是 {numerator, denominator, value}）
     //   labels 每个比率的分子分母含义（分母不同，必须跟着数字一起显示）
     //   trend  按周 {week, sessions, loads}
-    //   topSkills / untriggered / phases / taskTypes / projects
+    //   topSkills / untriggered / projects
     //   summary 一段模板句（不是模型写的）
     // 前端不再重算，只把 null 显示成「不可获得」。
     function OverviewView(props) {
@@ -427,7 +484,7 @@ window.__ModuleLoader__.load({
       if (!data) return h(Empty)
       const kpis = data.kpis || {}
       const maxTrend = Math.max(1, ...(data.trend || []).map(row => row.loads))
-      return h('div', { className: 'dsi-view' },
+      return h('div', { className: 'dsi-view dsi-view--overview' },
         h('p', { className: 'dsi-summary' }, data.summary || ''),
         // 第一眼只放四个能直接回答「技能到底有没有被用上」的数：
         // 有多少会话碰过技能、有多少技能真的被加载、加载了几次、目录里的名字
@@ -463,6 +520,7 @@ window.__ModuleLoader__.load({
                   { key: 'exposures', title: T('label.exposures') },
                   { key: 'sessions', title: T('label.triggeredSessions') },
                   { key: 'triggerRate', title: T('label.triggerRate'), render: row => rateText(row.triggerRate) },
+              { key: 'outsideCatalogLoads', title: T('catalog.outside-catalog'), render: row => fmt(row.outsideCatalogLoads) },
                 ],
                 rows: data.topSkills,
               })
@@ -475,25 +533,6 @@ window.__ModuleLoader__.load({
                   ` · ${row.exposures} 个会话曝光`)),
               })
               : h(Empty, { text: T('state.emptyFilter') }))),
-        // 分类是推出来的，不是日志里的字段；而且本机 59% 的会话落在「不确定」
-        // 或「代码审查」。所以这两张卡默认收起：先让用户知道它们存在且不可靠，
-        // 想看再展开，而不是把不可靠的分布当成结论摆在第一屏。
-        (data.classification && data.classification.totalSessions > 0)
-          ? h('details', { className: 'dsi-more' },
-            h('summary', null,
-              `${T('label.phases')} / ${T('label.taskTypes')}（推定，默认收起）`
-              + `　${data.classification.totalSessions} 个会话中 ${data.classification.lowConfidenceSessions} 个置信度为低`),
-            h('p', { className: 'dsi-muted' }, data.classification.note),
-            h('div', { className: 'dsi-grid' },
-              h(Card, { title: T('label.phases'), extra: h(Tier, { value: '推定' }) },
-                (data.phases || []).length > 0
-                  ? h(List, { items: (data.phases || []).map(row => `${row.label} · ${row.count}`) })
-                  : h(Empty, { text: T('state.emptyFilter') })),
-              h(Card, { title: T('label.taskTypes'), extra: h(Tier, { value: '推定' }) },
-                (data.taskTypes || []).length > 0
-                  ? h(List, { items: (data.taskTypes || []).map(row => `${row.label} · ${row.count}`) })
-                  : h(Empty, { text: T('state.emptyFilter') }))))
-          : null,
         h('div', { className: 'dsi-row' },
           h(Link, { to: 'skills' }, '全部技能 →'),
           h(Link, { to: 'sessions' }, '全部会话 →')))
@@ -520,7 +559,7 @@ window.__ModuleLoader__.load({
         return String(row.name).toLowerCase().includes(needle)
           || String(row.description || '').toLowerCase().includes(needle)
       })
-      return h('div', { className: 'dsi-view' },
+      return h('div', { className: 'dsi-view dsi-view--skills' },
         h('div', { className: 'dsi-toolbar' },
           h('input', {
             className: 'dsi-input',
@@ -544,14 +583,16 @@ window.__ModuleLoader__.load({
               { key: 'name', title: '技能', render: row => h(Link, { to: `skill/${encodeURIComponent(row.name)}` }, row.name) },
               {
                 key: 'source',
-                title: '来源',
-                // 来源有三种来路：采集行抄的、注册表查的、从路径前缀推的。
-                // 推出来的必须标「推定」，否则读者会把它当成日志里的字段。
+                title: T('label.sources'),
+                // 来源有两种来路：调用行里采集快照抄下的，和按路径前缀推的。
+                // 推出来的必须标「推定」，否则读者会把它当成日志里的字段；
+                // 一个技能在历史上可能来自多个目录，所以按集合逐个列出。
                 render: row => {
-                  if (!row.source) return '未加载过，来源未记录'
-                  return row.sourceTier === '推定'
-                    ? h('span', null, row.source, ' ', h(Tier, { value: '推定' }))
-                    : row.source
+                  const list = (row.sources && row.sources.length > 0) ? row.sources : (row.source ? [row.source] : [])
+                  if (list.length === 0) return '未加载过，来源未记录'
+                  return h('span', null,
+                    list.join(' / '),
+                    row.sourceKind === 'inference' ? h('span', null, ' ', h(Evidence, { value: inferenceEvidence() })) : null)
                 },
               },
               { key: 'exposures', title: T('label.exposures') },
@@ -579,10 +620,10 @@ window.__ModuleLoader__.load({
       const data = state.data
       if (!data) return h(Empty)
       const row = data.row || {}
-      return h('div', { className: 'dsi-view' },
+      return h('div', { className: 'dsi-view dsi-view--skill' },
         h('div', { className: 'dsi-head' },
           h('h2', null, row.name),
-          h(Tier, { value: row.tier })),
+          (data.sources && data.sources.length > 0) ? h('span', { className: 'dsi-muted' }, data.sources.join(' / ')) : null),
         row.description ? h('p', { className: 'dsi-muted' }, row.description) : null,
         h('p', { className: 'dsi-summary' }, data.summary || ''),
         h('div', { className: 'dsi-kpis' },
@@ -593,7 +634,7 @@ window.__ModuleLoader__.load({
           h(Kpi, { label: T('label.triggerRate'), value: rateText(row.triggerRate) }),
           h(Kpi, { label: '注入字符均值', value: fmt(row.charsAvg) }),
           h(Kpi, { label: '注入 token 均值（估算）', value: fmt(row.tokensAvg) }),
-          h(Kpi, { label: '来源', value: fmt(row.source, '不可观察') })),
+          h(Kpi, { label: T('label.sources'), value: (data.sources && data.sources.length > 0) ? data.sources.join(' / ') : fmt(row.source, '不可观察') })),
         h(Card, { title: T('label.instances') },
           (data.instances && data.instances.length > 0)
             ? h(Table, {
@@ -603,6 +644,7 @@ window.__ModuleLoader__.load({
                 { key: 'kind', title: '触发方式', render: item => (item.trigger && item.trigger.kind === 'user' ? T('badge.user') : '模型调用') },
                 { key: 'chars', title: '字符', render: item => fmt(item.load && item.load.chars) },
                 { key: 'ok', title: '结果', render: item => (item.load && item.load.ok === false ? h(Badge, { kind: 'error', text: T('badge.failure') }) : (item.load && item.load.ok === true ? '成功' : '未完成')) },
+                { key: 'catalog', title: T('label.catalogStatus'), render: item => (item.catalog ? catalogText(item.catalog) : T('evidence.reason.unavailable')) },
               ],
               rows: data.instances,
             })
@@ -613,14 +655,15 @@ window.__ModuleLoader__.load({
           h(Card, { title: T('label.trend') },
             h(List, { items: (data.trend || []).map(item => `${item.week} · ${item.loads} 加载 · ${item.failures} 失败`) }))),
         h(Card, { title: T('label.tier') },
-          h(List, { items: (data.evidence || []).map(item => h('span', null, h(Tier, { value: item.tier }), ` ${item.text}`)) })),
+          h(List, { items: (data.evidence || []).map(item => h('span', null, h(Evidence, { value: item.evidence }), ` ${item.text}`)) })),
         h(Link, { to: 'skills' }, `← ${T('action.back')}`))
     }
 
     // ---------- 会话列表 ----------
     // GET /sessions。row 里 title 是会话标题（可能由会话内首条需求兜底），
-    // catalog.versions 是目录版本数（等于该会话收到过几次完整目录），
-    // taskType 是推定值，所以要带 confidence；origin 为 subagent 时打标。
+    // catalog.messages 是目录事件数（收到过几次目录），catalog.revisions 是
+    // 内容真正变过几次（相邻哈希不同）；两者不再合成一个 versions。
+    // capture 是采集覆盖区间；origin 为 subagent 时打标。
     function SessionsView() {
       const [query, setQuery] = useState('')
       // 默认只看「和技能有关」的会话：243 个会话里只有 23 个加载过技能，
@@ -639,7 +682,7 @@ window.__ModuleLoader__.load({
           || String(row.project || '').toLowerCase().includes(needle)
           || String(row.id).toLowerCase().includes(needle)
       })
-      return h('div', { className: 'dsi-view' },
+      return h('div', { className: 'dsi-view dsi-view--sessions' },
         h('div', { className: 'dsi-toolbar' },
           h('input', {
             className: 'dsi-input',
@@ -659,9 +702,18 @@ window.__ModuleLoader__.load({
               { key: 'turns', title: '轮次' },
               { key: 'loads', title: T('label.loads') },
               { key: 'failures', title: T('label.failures') },
-              { key: 'versions', title: T('label.catalogMessages'), render: row => fmt(row.catalog && row.catalog.versions) },
-              { key: 'taskType', title: T('label.taskTypes'), render: row => (row.taskType ? `${row.taskType.label}（${row.taskType.confidence}）` : '不可观察') },
-              { key: 'origin', title: '来源', render: row => (row.origin === 'subagent' ? h(Badge, { kind: 'info', text: T('badge.subagent') }) : '主会话') },
+              { key: 'messages', title: T('label.catalogMessages'), render: row => fmt(row.catalog && row.catalog.messages) },
+              { key: 'revisions', title: T('label.catalogRevisions'), render: row => fmt(row.catalog && row.catalog.revisions) },
+              {
+                key: 'capture',
+                title: T('label.capture'),
+                // 采集覆盖是「从第几条事件开始记」的区间，不是布尔值：
+                // 中途开始采集的会话，早期实例仍属于「当时未安装插件」。
+                render: row => (row.capture
+                  ? h(Evidence, { value: factEvidence('capture') })
+                  : h(Evidence, { value: missingEvidence('not-captured') })),
+              },
+              { key: 'origin', title: T('label.sources'), render: row => (row.origin === 'subagent' ? h(Badge, { kind: 'info', text: T('badge.subagent') }) : '主会话') },
             ],
             rows,
           }))
@@ -669,7 +721,7 @@ window.__ModuleLoader__.load({
 
     // ---------- 单会话 ----------
     // GET /session?id=…。record 是落盘的会话记录（sessions/<id>.json 的瘦身版）：
-    //   counts{turns,catalogs,modelLoads,userLoads,failures} 是直接计数；
+    //   counts{turns,catalogs,loads,userLoads,completed,failures} 是直接计数；
     //   instances 每次使用一条；timeline 是目录/调用/结果/压缩/产物的合并序列；
     //   blanks 是「连续多轮没有技能活动」的区间，只给轮次和 seq。
     // sentences.session 是模板句，不是模型生成。
@@ -682,7 +734,7 @@ window.__ModuleLoader__.load({
       if (!data) return h(Empty)
       const record = data.record || {}
       const summary = data.summary || {}
-      return h('div', { className: 'dsi-view' },
+      return h('div', { className: 'dsi-view dsi-view--session' },
         h('div', { className: 'dsi-head' },
           h('h2', null, summary.title || record.session?.title || id),
           record.origin === 'subagent' ? h(Badge, { kind: 'info', text: T('badge.subagent') }) : null),
@@ -691,7 +743,7 @@ window.__ModuleLoader__.load({
         h('p', { className: 'dsi-summary' }, data.sentences?.session || ''),
         h('div', { className: 'dsi-kpis' },
           h(Kpi, { label: '轮次', value: record.counts?.turns }),
-          h(Kpi, { label: T('label.loads'), value: record.counts?.modelLoads }),
+          h(Kpi, { label: T('label.loads'), value: record.counts?.loads }),
           h(Kpi, { label: T('label.userLoads'), value: record.counts?.userLoads }),
           h(Kpi, { label: T('label.failures'), value: record.counts?.failures }),
           h(Kpi, { label: T('label.catalogMessages'), value: record.counts?.catalogs }),
@@ -701,6 +753,10 @@ window.__ModuleLoader__.load({
             ? h('ul', { className: 'dsi-list' }, record.instances.map(instance => h('li', { key: instance.id },
               h(Link, { to: `instance/${encodeURIComponent(id)}/${encodeURIComponent(instance.id)}` }, `${instance.skill} · ${instance.id}`),
               ' ',
+              // 目录状态是「调用发生时这个名字在不在目录里」，和「有没有被加载」
+              // 是两件事：目录外的调用一样可能成功。
+              instance.catalog ? h('span', { className: 'dsi-muted' }, `${T('label.catalogStatus')}：${catalogText(instance.catalog)}`) : null,
+              instance.catalog ? h(Evidence, { value: catalogEvidenceFor(instance.catalog) }) : null,
               (instance.notes || []).map((note, index) => h(Badge, { key: index, kind: 'warn', text: note })),
               instance.load?.ok === false ? h(Badge, { kind: 'error', text: T('badge.failure') }) : null,
               instance.repeat ? h(Badge, { kind: 'warn', text: T('badge.duplicate') }) : null)))
@@ -737,7 +793,7 @@ window.__ModuleLoader__.load({
       if (state.error) return h(Failed, { error: state.error })
       const data = state.data
       if (!data) return h(Empty)
-      return h('div', { className: 'dsi-view' },
+      return h('div', { className: 'dsi-view dsi-view--instance' },
         h('h2', null, `${data.instance?.skill} · ${instanceId}`),
         h('p', { className: 'dsi-muted' }, data.session?.title || sessionId),
         data.notice ? h('p', { className: 'dsi-notice' }, data.notice) : null,
@@ -745,18 +801,18 @@ window.__ModuleLoader__.load({
         (data.sections || []).map(section => h(Card, {
           key: section.key,
           title: section.title,
-          extra: h(Tier, { value: section.tier }),
+          extra: h(Evidence, { value: section.evidence }),
         }, h(Table, {
           columns: [
             { key: 'key', title: '项' },
             { key: 'value', title: '值', render: row => fmt(row.value) },
-            { key: 'tier', title: '证据', render: row => (row.tier ? h(Tier, { value: row.tier }) : null) },
+            { key: 'evidence', title: T('label.tier'), render: row => h(Evidence, { value: row.evidence }) },
           ],
           rows: section.rows || [],
         }))),
         (data.evidence || []).length > 0
           ? h(Card, { title: '这一页的数字怎么来的' },
-            h(List, { items: (data.evidence || []).map(item => `【${item.tier}】${item.text}`) }))
+            h(List, { items: (data.evidence || []).map(item => h('span', null, h(Evidence, { value: item.evidence }), ` ${item.text}`)) }))
           : null,
         h('div', { className: 'dsi-row' },
           h('button', { className: 'dsi-btn', onClick: () => props.onOpenSession(sessionId) }, T('action.openSession')),
@@ -771,17 +827,12 @@ window.__ModuleLoader__.load({
     function Settings(props) {
       const status = props.status || {}
       const capture = status.capture || {}
-      const ai = status.ai || {}
       const index = status.index || {}
       return h('div', { className: 'dsi-settings' },
         h('div', { className: 'dsi-settings__row' },
           h('span', null, T('settings.capture')),
           h('span', null, capture.enabled ? T('settings.on') : T('settings.off')),
           h('span', { className: 'dsi-muted' }, `已写 ${fmt(capture.lines)} 行 / ${fmt(capture.sessions)} 个会话`)),
-        h('div', { className: 'dsi-settings__row' },
-          h('span', null, T('settings.ai')),
-          h('span', null, ai.enabled ? T('settings.on') : T('settings.off')),
-          h('span', { className: 'dsi-muted' }, `模型接线：${ai.modelWired ? '已接通' : '未接通'}`)),
         h('div', { className: 'dsi-settings__row' },
           h('span', null, '索引状态'),
           h('span', null, index.state || '不可获得'),
@@ -1196,7 +1247,7 @@ body[data-ds-dark-theme] .dsi-root {
 }
 
 /* 总览顶部唯一深色数据看板：真实只有 4 个主数字，就按 4 列落。 */
-.dsi-view:has(> .dsi-more) > .dsi-kpis {
+.dsi-view--overview > .dsi-kpis {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
   padding: 16px 20px 13px;
@@ -1205,7 +1256,7 @@ body[data-ds-dark-theme] .dsi-root {
   border-radius: var(--dsi-radius-screen);
   box-shadow: var(--dsi-screen-shadow);
 }
-.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi {
+.dsi-view--overview > .dsi-kpis .dsi-kpi {
   padding: 10px 14px 9px;
   background: transparent;
   border: 0;
@@ -1216,15 +1267,15 @@ body[data-ds-dark-theme] .dsi-root {
   box-shadow: none;
   transform: none;
 }
-.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi:last-child { border-right: 0; }
-.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi::before { display: none; }
-.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi:hover { transform: none; box-shadow: none; }
-.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi__value {
+.dsi-view--overview > .dsi-kpis .dsi-kpi:last-child { border-right: 0; }
+.dsi-view--overview > .dsi-kpis .dsi-kpi::before { display: none; }
+.dsi-view--overview > .dsi-kpis .dsi-kpi:hover { transform: none; box-shadow: none; }
+.dsi-view--overview > .dsi-kpis .dsi-kpi__value {
   font-size: 30px;
   color: var(--dsi-screen-text);
 }
-.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi__label { color: var(--dsi-screen-muted); }
-.dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi__hint { color: var(--dsi-screen-muted-2); }
+.dsi-view--overview > .dsi-kpis .dsi-kpi__label { color: var(--dsi-screen-muted); }
+.dsi-view--overview > .dsi-kpis .dsi-kpi__hint { color: var(--dsi-screen-muted-2); }
 
 /* “更多数字”与“推定分类”两处抽屉：票据夹式小纸片。 */
 .dsi-more {
@@ -1279,8 +1330,8 @@ body[data-ds-dark-theme] .dsi-root {
 }
 
 /* ---------- 6. 总览专用分栏 ---------- */
-.dsi-view:has(> .dsi-more) > .dsi-card { grid-column: 1 / -1; }
-.dsi-view:has(> .dsi-more) > .dsi-grid {
+.dsi-view--overview > .dsi-card { grid-column: 1 / -1; }
+.dsi-view--overview > .dsi-grid {
   grid-column: 1 / -1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -1313,17 +1364,17 @@ body[data-ds-dark-theme] .dsi-root {
 .dsi-table td:first-child { padding-left: 12px; }
 
 /* 技能列表：整张表就是一张账本纸，左侧红页边线。 */
-.dsi-view:has(> .dsi-toolbar > select) > .dsi-table {
+.dsi-view--skills > .dsi-table {
   background: var(--dsi-paper);
   border: 1px solid var(--dsi-line);
   box-shadow: var(--dsi-shadow-paper);
 }
-.dsi-view:has(> .dsi-toolbar > select) > .dsi-table tbody tr {
+.dsi-view--skills > .dsi-table tbody tr {
   background-image: linear-gradient(90deg, transparent 0 33px, var(--dsi-rule-red) 33px 34px, transparent 34px);
 }
 /* 红页边线落在 34px，首列文字让到 44px，避免压字。 */
-.dsi-view:has(> .dsi-toolbar > select) > .dsi-table th:first-child,
-.dsi-view:has(> .dsi-toolbar > select) > .dsi-table td:first-child { padding-left: 44px; }
+.dsi-view--skills > .dsi-table th:first-child,
+.dsi-view--skills > .dsi-table td:first-child { padding-left: 44px; }
 
 /* ---------- 8. 表单工具条：检索纸条 ---------- */
 .dsi-toolbar {
@@ -1522,7 +1573,7 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
 }
 
 /* 单实例：裸 h2 也按卷宗封面处理。 */
-.dsi-view:has(> h2) > h2 {
+.dsi-view--instance > h2 {
   position: relative;
   margin: 0;
   padding: 18px 20px;
@@ -1537,7 +1588,7 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
   color: var(--dsi-ink);
   overflow-wrap: anywhere;
 }
-.dsi-view:has(> h2) > h2::before {
+.dsi-view--instance > h2::before {
   content: "";
   position: absolute;
   top: -8px;
@@ -1553,40 +1604,40 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
 }
 
 /* ---------- 12. 五格档案夹（单实例） ---------- */
-.dsi-view:has(> h2) {
+.dsi-view--instance {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--dsi-gap);
 }
-.dsi-view:has(> h2) > * { grid-column: 1 / -1; }
-.dsi-view:has(> h2) > .dsi-card { grid-column: auto; }
-.dsi-view:has(> h2) > .dsi-card:nth-of-type(n+6) { grid-column: 1 / -1; }
-.dsi-view:has(> h2) > .dsi-card .dsi-card__head {
+.dsi-view--instance > * { grid-column: 1 / -1; }
+.dsi-view--instance > .dsi-card { grid-column: auto; }
+.dsi-view--instance > .dsi-card:nth-of-type(n+6) { grid-column: 1 / -1; }
+.dsi-view--instance > .dsi-card .dsi-card__head {
   min-height: 36px;
   padding: 0 11px;
   border-bottom: 1px solid var(--dsi-line-2);
 }
-.dsi-view:has(> h2) > .dsi-card .dsi-card__title { font-size: 13px; }
-.dsi-view:has(> h2) > .dsi-card:nth-of-type(1) .dsi-card__head { background: var(--dsi-note-1); }
-.dsi-view:has(> h2) > .dsi-card:nth-of-type(2) .dsi-card__head { background: var(--dsi-note-2); }
-.dsi-view:has(> h2) > .dsi-card:nth-of-type(3) .dsi-card__head { background: var(--dsi-note-3); }
-.dsi-view:has(> h2) > .dsi-card:nth-of-type(4) .dsi-card__head { background: var(--dsi-note-4); }
-.dsi-view:has(> h2) > .dsi-card:nth-of-type(5) .dsi-card__head { background: var(--dsi-note-5); }
-.dsi-view:has(> h2) > .dsi-card .dsi-card__body { padding: 10px 11px; }
-.dsi-view:has(> h2) > .dsi-card .dsi-table { table-layout: fixed; }
-.dsi-view:has(> h2) > .dsi-card .dsi-table th {
+.dsi-view--instance > .dsi-card .dsi-card__title { font-size: 13px; }
+.dsi-view--instance > .dsi-card:nth-of-type(1) .dsi-card__head { background: var(--dsi-note-1); }
+.dsi-view--instance > .dsi-card:nth-of-type(2) .dsi-card__head { background: var(--dsi-note-2); }
+.dsi-view--instance > .dsi-card:nth-of-type(3) .dsi-card__head { background: var(--dsi-note-3); }
+.dsi-view--instance > .dsi-card:nth-of-type(4) .dsi-card__head { background: var(--dsi-note-4); }
+.dsi-view--instance > .dsi-card:nth-of-type(5) .dsi-card__head { background: var(--dsi-note-5); }
+.dsi-view--instance > .dsi-card .dsi-card__body { padding: 10px 11px; }
+.dsi-view--instance > .dsi-card .dsi-table { table-layout: fixed; }
+.dsi-view--instance > .dsi-card .dsi-table th {
   padding: 3px 4px;
   font-size: 8.5px;
 }
-.dsi-view:has(> h2) > .dsi-card .dsi-table td {
+.dsi-view--instance > .dsi-card .dsi-table td {
   padding: 6px 4px;
   font-size: 11.5px;
   overflow-wrap: anywhere;
 }
-.dsi-view:has(> h2) > .dsi-card:nth-of-type(n+6) .dsi-table { table-layout: auto; }
+.dsi-view--instance > .dsi-card:nth-of-type(n+6) .dsi-table { table-layout: auto; }
 
 /* 单实例的句子列表：黄色批注便签。 */
-.dsi-view:has(> h2) > .dsi-list {
+.dsi-view--instance > .dsi-list {
   padding: 14px 16px 14px 32px;
   background: var(--dsi-note-1);
   border: 1px solid var(--dsi-line);
@@ -1595,19 +1646,19 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
 }
 
 /* ---------- 13. 会话列表：表格转五色便签墙 ---------- */
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table {
+.dsi-view--sessions > .dsi-table {
   display: block;
   background: none;
   border: 0;
   box-shadow: none;
 }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > thead { display: none; }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody {
+.dsi-view--sessions > .dsi-table > thead { display: none; }
+.dsi-view--sessions > .dsi-table > tbody {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
   gap: var(--dsi-gap);
 }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr {
+.dsi-view--sessions > .dsi-table > tbody > tr {
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-content: start;
@@ -1620,15 +1671,15 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
   transform: rotate(-0.7deg);
   transition: transform .16s ease-out, box-shadow .16s ease-out;
 }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:nth-child(5n+2) { background: var(--dsi-note-2); transform: rotate(0.6deg); }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:nth-child(5n+3) { background: var(--dsi-note-3); transform: rotate(-0.4deg); }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:nth-child(5n+4) { background: var(--dsi-note-4); transform: rotate(0.8deg); }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:nth-child(5n+5) { background: var(--dsi-note-5); transform: rotate(-0.5deg); }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr:hover {
+.dsi-view--sessions > .dsi-table > tbody > tr:nth-child(5n+2) { background: var(--dsi-note-2); transform: rotate(0.6deg); }
+.dsi-view--sessions > .dsi-table > tbody > tr:nth-child(5n+3) { background: var(--dsi-note-3); transform: rotate(-0.4deg); }
+.dsi-view--sessions > .dsi-table > tbody > tr:nth-child(5n+4) { background: var(--dsi-note-4); transform: rotate(0.8deg); }
+.dsi-view--sessions > .dsi-table > tbody > tr:nth-child(5n+5) { background: var(--dsi-note-5); transform: rotate(-0.5deg); }
+.dsi-view--sessions > .dsi-table > tbody > tr:hover {
   transform: rotate(0deg) translateY(-3px);
   box-shadow: var(--dsi-shadow-note-hover);
 }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td {
+.dsi-view--sessions > .dsi-table > tbody > tr > td {
   display: block;
   padding: 0;
   border: 0;
@@ -1638,7 +1689,7 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
   color: var(--dsi-ink-2);
   overflow-wrap: anywhere;
 }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(1) {
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(1) {
   grid-column: 1 / -1;
   font-family: var(--dsi-font-title);
   font-size: 16px;
@@ -1646,31 +1697,31 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
   line-height: 1.25;
   color: var(--dsi-ink);
 }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(2) {
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(2) {
   grid-column: 1 / -1;
   margin-bottom: 3px;
   font-size: 10.5px;
   color: var(--dsi-ink-3);
 }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(3),
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(4),
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(5),
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(6) {
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(3),
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(4),
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(5),
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(6) {
   font-family: var(--dsi-font-mono);
   font-size: 12.5px;
   color: var(--dsi-ink);
 }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(3)::before { content: "轮次 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(4)::before { content: "加载 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(5)::before { content: "失败 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(6)::before { content: "目录消息 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(7) {
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(3)::before { content: "轮次 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(4)::before { content: "加载 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(5)::before { content: "失败 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(6)::before { content: "目录消息 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(7) {
   grid-column: 1 / -1;
   margin-top: 2px;
   font-size: 10.5px;
   color: var(--dsi-ink-3);
 }
-.dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody > tr > td:nth-child(8) {
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(8) {
   grid-column: 1 / -1;
   font-size: 10.5px;
   color: var(--dsi-ink-3);
@@ -1682,11 +1733,11 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: var(--dsi-gap);
 }
-.dsi-view:has(> .dsi-head):not(:has(> .dsi-timeline)) > .dsi-grid {
+.dsi-view--skill > .dsi-grid {
   grid-column: 1 / -1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.dsi-view:has(> .dsi-timeline) > .dsi-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dsi-view--session > .dsi-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* ---------- 15. 控件、徽标、状态 ---------- */
 .dsi-btn {
@@ -1766,9 +1817,12 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
   letter-spacing: .02em;
   white-space: nowrap;
 }
-.dsi-tier[data-tier="推定"] { color: var(--dsi-amber-ink); border-color: var(--dsi-amber); }
-.dsi-tier[data-tier="估算"] { color: var(--dsi-violet-ink); border-color: var(--dsi-violet); }
-.dsi-tier[data-tier="不可观察"] { color: var(--dsi-ink-3); border-style: dashed; }
+.dsi-tier[data-kind="inference"] { color: var(--dsi-amber-ink); border-color: var(--dsi-amber); }
+.dsi-tier[data-kind="estimate"] { color: var(--dsi-violet-ink); border-color: var(--dsi-violet); }
+.dsi-tier[data-kind="association"] { color: var(--dsi-teal); border-color: var(--dsi-teal); }
+.dsi-tier[data-kind="missing"] { color: var(--dsi-ink-3); border-style: dashed; }
+.dsi-tier[data-reason="not-captured"] { color: var(--dsi-rust-ink); border-color: var(--dsi-rust); border-style: dashed; }
+.dsi-tier[data-reason="unobservable"] { color: var(--dsi-ink-3); border-style: dashed; }
 .dsi-badge {
   display: inline-flex;
   align-items: center;
@@ -1816,42 +1870,42 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
 /* ---------- 16. 容器查询：按插件可用宽度收放，不按浏览器宽度 ---------- */
 @container dsi (max-width: 1100px) {
   .dsi-view { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .dsi-view:has(> .dsi-more) > .dsi-card { grid-column: 1 / -1; }
-  .dsi-view:has(> .dsi-more) > .dsi-grid {
+  .dsi-view--overview > .dsi-card { grid-column: 1 / -1; }
+  .dsi-view--overview > .dsi-grid {
     grid-column: 1 / -1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .dsi-view > .dsi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dsi-view:has(> .dsi-more) > .dsi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dsi-view:has(> .dsi-timeline) > .dsi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dsi-view:has(> h2) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dsi-view:has(> h2) > .dsi-card:nth-of-type(n+6) { grid-column: 1 / -1; }
+  .dsi-view--overview > .dsi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsi-view--session > .dsi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsi-view--instance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsi-view--instance > .dsi-card:nth-of-type(n+6) { grid-column: 1 / -1; }
 }
 
 @container dsi (max-width: 820px) {
   .dsi-view { grid-template-columns: minmax(0, 1fr); }
   .dsi-view > * { grid-column: 1 / -1; }
-  .dsi-view:has(> .dsi-more) > .dsi-card,
-  .dsi-view:has(> .dsi-more) > .dsi-grid { grid-column: 1 / -1; }
-  .dsi-view:has(> .dsi-more) > .dsi-grid { grid-template-columns: 1fr; }
-  .dsi-view:has(> h2) { grid-template-columns: minmax(0, 1fr); }
-  .dsi-view:has(> .dsi-head):not(:has(> .dsi-timeline)) > .dsi-grid { grid-template-columns: 1fr; }
-  .dsi-head h2, .dsi-view:has(> h2) > h2 { font-size: 26px; }
+  .dsi-view--overview > .dsi-card,
+  .dsi-view--overview > .dsi-grid { grid-column: 1 / -1; }
+  .dsi-view--overview > .dsi-grid { grid-template-columns: 1fr; }
+  .dsi-view--instance { grid-template-columns: minmax(0, 1fr); }
+  .dsi-view--skill > .dsi-grid { grid-template-columns: 1fr; }
+  .dsi-head h2, .dsi-view--instance > h2 { font-size: 26px; }
   .dsi-header__title { font-size: 20px; }
-  .dsi-view:has(> .dsi-toolbar > select) { overflow-x: auto; }
-  .dsi-view:has(> .dsi-toolbar > select) > .dsi-table { min-width: 840px; }
+  .dsi-view--skills { overflow-x: auto; }
+  .dsi-view--skills > .dsi-table { min-width: 840px; }
 }
 
 @container dsi (max-width: 560px) {
   .dsi-view > .dsi-kpis,
-  .dsi-view:has(> .dsi-more) > .dsi-kpis,
-  .dsi-view:has(> .dsi-timeline) > .dsi-kpis,
+  .dsi-view--overview > .dsi-kpis,
+  .dsi-view--session > .dsi-kpis,
   .dsi-more .dsi-kpis { grid-template-columns: minmax(0, 1fr); }
-  .dsi-view:has(> .dsi-more) > .dsi-kpis .dsi-kpi { border-right: 0; }
+  .dsi-view--overview > .dsi-kpis .dsi-kpi { border-right: 0; }
   .dsi-header { flex-direction: column; align-items: stretch; }
   .dsi-header__actions { width: 100%; }
   .dsi-nav { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
-  .dsi-view:has(> .dsi-toolbar):not(:has(> .dsi-toolbar > select)) > .dsi-table > tbody {
+  .dsi-view--sessions > .dsi-table > tbody {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -2,7 +2,7 @@
 
 中文 | [English](README_en.md)
 
-MIT · Node ≥ 24.9 · DSH 0.2.2（0.2.1 线见 `legacy/`） · 私有不发布
+MIT · Node ≥ 24.9 · DSH ≥ 0.2.1-rc.2 · 私有不发布
 
 把「DSH 里技能到底有没有被用上」从感觉变成**可下钻的本地事实**：总览 → 技能 → 会话 → 单次使用实例。所有数字都从本机会话日志推导，插件只做旁路采集，不改写会话日志、不联网。
 
@@ -27,23 +27,12 @@ MIT · Node ≥ 24.9 · DSH 0.2.2（0.2.1 线见 `legacy/`） · 私有不发布
 2. 选择「从本地目录添加」，指向本仓库根目录（开发期用 `link:`，改源码即时生效）。
 3. 让宿主加载插件；页面出现「技能审查」入口即安装成功。
 
-### 按 dsh 版本自动安装（推荐）
-
-仓库同时维护 0.2.2 与 0.2.1 两条版本线；安装器探测本机 dsh 版本后自动选择对应插件版本：
-
-```bash
-node install/run.mjs --profile web --dry-run   # 先看计划
-node install/run.mjs --profile web             # 探测 → 选择 → 先卸载再安装
-```
-
-版本矩阵见 `install/targets.json`，完整说明见 `docs/version-distribution.md`。
-
 ### 使用 `dsh` CLI 安装
 
 ```bash
 dsh plugin --profile web add link:<本仓库绝对路径>
 # 或使用 npm pack 出来的快照：
-dsh plugin --profile web add file:<repo>/.tmp/dsh-skill-review-0.2.0.tgz
+dsh plugin --profile web add file:<repo>/.tmp/dsh-skill-review-0.3.0.tgz
 ```
 
 安装等价于在 `~/.dsh/profiles/web` 下 `pnpm add <spec>`，并把包名写进 profile 的 `dsh.profile.bundles`。热加载在场时无需重启；否则重启宿主后生效。
@@ -86,7 +75,6 @@ dsh plugin --profile web add file:<repo>/.tmp/dsh-skill-review-0.2.0.tgz
 - **加载最多的技能**：按 `load` 计数排序，点名字进技能页。
 - **曝光但没触发**：出现在目录里却一次都没被加载的技能——最值得先看的一栏。
 - **按周趋势**：加载与失败随周变化。
-- **任务类型 / 阶段（推定）**：固定词表 + 依据，标「推定」档位，不当成事实。
 
 ### 🧩 技能页
 
@@ -119,9 +107,8 @@ dsh plugin --profile web add file:<repo>/.tmp/dsh-skill-review-0.2.0.tgz
 | `dataDir` | `<dshHome>/skill-review` | 采集与索引的落盘目录 |
 | `sessionsRoot` | `<dshHome>/sessions` | 会话日志根目录 |
 | `capture.enabled` | `true` | 是否订阅并追加事件 |
-| `ai.enabled` | `false` | 是否允许调用模型做摘要 |
 | `index.autoRefresh` | `true` | 索引是否自动刷新 |
-| `index.maxSessions` | 不限 | 单次索引最多处理的会话数 |
+| `index.maxSessions` | `5000` | 单次索引最多处理的会话数 |
 | `http.requireToken` | `false` | 是否要求 `Authorization: Bearer <token>` |
 | `http.token` | 空 | 显式指定 token（测试用） |
 | `http.tokenFile` | `<dshHome>/skill-review/token` | token 文件路径 |
@@ -167,11 +154,8 @@ dsh plugin --profile web add file:<repo>/.tmp/dsh-skill-review-0.2.0.tgz
 
 - [docs/architecture.md](docs/architecture.md)：四层数据流、模块边界与不变量。
 - [docs/compatibility.md](docs/compatibility.md)：DSH/Node 版本、平台、数据目录与改名迁移。
-- [docs/upgrade-dsh-0.2.1-to-0.2.2.md](docs/upgrade-dsh-0.2.1-to-0.2.2.md)：0.2.1 → 0.2.2 破坏面调研、失效项与修复记录。
-- [docs/version-distribution.md](docs/version-distribution.md)：双版本线、自动探测与按版本安装。
 - [docs/privacy-and-auth.md](docs/privacy-and-auth.md)：鉴权矩阵与威胁模型。
 - [docs/specs/](docs/specs/)：设计与实现规格（历史基线，冻结只读）。
-- [docs/explainer.html](docs/explainer.html)：一页图文说明。
 
 ## 开发与测试
 

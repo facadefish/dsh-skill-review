@@ -497,6 +497,31 @@ test('主视图点「在原会话中打开」会调 uiWorkspace.openSession', as
   assert.deepEqual(calls, [data.sessionId])
 })
 
+test('六视图各自带语义类，样式不再靠结构选择器猜页面', () => {
+  const css = loadClientWith({ data: EMPTY_DATA }).test.CSS
+  for (const name of ['overview', 'skills', 'skill', 'sessions', 'session', 'instance']) {
+    assert.ok(css.includes(`.dsi-view--${name}`), `CSS 里应有 .dsi-view--${name}`)
+  }
+  // 页面识别从「看子节点长什么样」改成「看根节点写着什么」，结构选择器应当一个不剩。
+  assert.equal(/:has\(> \.dsi-toolbar\)/.test(css), false)
+  assert.equal(/:has\(> \.dsi-timeline\)/.test(css), false)
+  assert.equal(/:has\(> \.dsi-more\)/.test(css), false)
+
+  for (const kind of ['inference', 'estimate', 'association', 'missing']) {
+    assert.ok(css.includes(`[data-kind="${kind}"]`), `CSS 应能按证据类型上色：${kind}`)
+  }
+  for (const reason of ['not-captured', 'unobservable']) {
+    assert.ok(css.includes(`[data-reason="${reason}"]`), `CSS 应能按缺失原因上色：${reason}`)
+  }
+  assert.equal(/\[data-tier=/.test(css), false, '旧的中文档位选择器应当已删除')
+})
+
+test('客户端不再包含 AI 归纳与任务分类入口', () => {
+  for (const banned of ['/ai/summarize', 'taskTypes', 'classify', 'sourceTier']) {
+    assert.equal(CODE.includes(banned), false, `客户端不该再出现 ${banned}`)
+  }
+})
+
 test('侧栏图标与设置面板渲染：不抛错、props 缺省也有宽度', () => {
   const client = loadClientWith({ data: EMPTY_DATA })
   const icon = renderOnce(client, client.test.SidebarIcon, { size: 22 })
@@ -508,7 +533,6 @@ test('侧栏图标与设置面板渲染：不抛错、props 缺省也有宽度',
 
   const settings = renderOnce(client, client.test.Settings, { status: EMPTY_DATA.status })
   assert.ok(settings.state.text.includes('旁路采集'))
-  assert.ok(settings.state.text.includes('AI 归纳'))
   assert.ok(settings.state.text.includes('索引状态'))
   assert.deepEqual(scanBanned(settings.state.text), [])
 

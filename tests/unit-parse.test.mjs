@@ -166,7 +166,7 @@ test('analyzeSession 计数与实例形状（含失败口径）', () => {
   assert.equal(record.counts.steps, 1)
   assert.equal(record.counts.catalogs, 1)
   assert.equal(record.counts.republish, 0)
-  assert.equal(record.counts.modelLoads, 2)
+  assert.equal(record.counts.loads, 2)
   assert.equal(record.counts.userLoads, 0)
   assert.equal(record.counts.instances, 2)
   // 非 skill 调用的错误不进入本产品的观测面（与扫描器一致）
@@ -250,7 +250,7 @@ test('用户显式调用（目录外 /name）单独成实例', () => {
   ]
   const record = analyzeSession(HEADER, events)
   assert.equal(record.counts.userLoads, 1)
-  assert.equal(record.counts.modelLoads, 0)
+  assert.equal(record.counts.loads, 0)
   assert.equal(record.counts.failures, 0)
   assert.equal(record.instances.length, 1)
   assert.equal(record.instances[0].trigger.kind, 'user')

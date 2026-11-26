@@ -8,6 +8,43 @@
 
 - 界面改为「方案八 · 便签编年史」：软木板 / 纸片 / 便签 / 卷宗 / 唯一深色看板五种材质，纯 CSS 实现（只改 `src/client.js` 的 CSS 模板字符串，DOM、类名、数据、接口、文案不变）。实施记录与六视图截图见 `docs/specs/2026-11-20-visual-redesign-pinboard-chronicle-v8.md`。
 
+### Fixed
+
+- `/overview` 的 `kpis.republish` 改回按目录哈希变化求和，不再是「目录消息数 − 有目录的会话数」：同一份目录重发两次现在记 0，与设计口径（`observer-facts-design.md:74`）和 `scan-skills.mjs` 一致。
+- `mergeCapture()` 不再用「带 `update:true` 的采集行条数」覆盖 `counts.republish`，采集过的会话与未采集的会话现在同一口径。
+- `sessionRow()` 拆出 `catalog.messages`（目录事件数）与 `catalog.revisions`（相邻哈希不同的版本数），不再用一个 `catalog.versions` 同时表示两者；会话列表页两列分开显示。
+- `analyzeSession()` 直接返回 `schemaVersion: 3`，不再只有 `slimRecord()` 落盘时才被覆盖。
+- 中英文 README 的安装版本、设置表与功能清单同步到 0.3.0：删掉 `ai.enabled` 与「任务类型 / 阶段（推定）」，`index.maxSessions` 改为 5000。
+- `docs/explainer.html` 标记为 0.1.0 历史版本并加顶部横幅，README 中英文移除其入口。
+
+## [0.3.0] - 2026-11-25
+
+### Added
+
+- 目录按 seq 重放：每次技能调用都判断「调用那一刻这个名字在不在目录里」，给出 `in-catalog` / `outside-catalog` / `unobservable` 三态，不再拿会话级并集冒充当时事实。
+- 采集覆盖区间：记录 `capture.coverage`（fromSeq / toSeq / since），实例级得出「已采集 / 未采集 / 采集不完整」，历史会话不再被误标成已采集。
+- 稳定证据代码：接口只返回 `{kind, source, reason, at}`（fact / association / inference / estimate / missing），中文由客户端查表，中文档位不再进 API。
+- `sourceKind` 与来源集合：同一技能在历史里来自多个目录时逐项列出，注册表推导的来源标 `inference`。
+
+### Changed
+
+- 指标收敛到唯一一层：`metrics.skillAggregates()` 是唯一公式，总览与技能页的失败率、目录触发率读同一份数字。
+- `loads` 统一指模型发起的 skill 工具调用；`userLoads` 单独计用户显式调用；`completed` / `pending` / `failures` 三个口径分开，失败率分母只算已完成的实例。
+- `SCHEMA_VERSION` 升到 3：旧 schema 清单视为不可读，下次刷新全量重建，不做迁移。
+- 索引只在任务收尾提交一次：取消的 full refresh 不覆盖上一份完整清单。
+- 注册表按 cwd 分别保存快照；晚到的注册表只刷新快照，不再触发历史索引重建。
+- 客户端六视图根节点改用语义类 `.dsi-view--{overview,skills,skill,sessions,session,instance}`，样式不再靠 `:has(> …)` 猜页面；证据样式改按 `data-kind` / `data-reason` 上色。
+- `engines.dsh` 改为 `>=0.2.1-rc.2 <0.3.0`（单条支持线）。
+
+### Removed
+
+- `POST /ai/summarize` 与整套 AI 配置（`config.ai`、`cacheAi`、`src/lib/ai.js`）：这条链路从未接通，留着只会让人以为能用。
+- 任务类型 / 任务阶段启发式分类（`src/lib/classify.js`、`taskTypes`、`phases`）与相关页面卡片、列。
+- 中文 `tier` 字段作为 API 契约（改为稳定代码）。
+- `legacy/v0.2.1/` 冻结快照与 `tools/`（`legacy-lock.mjs`、`sync-legacy.mjs`）。
+- `install/` 双版本分发层（版本矩阵、自定义 semver、探测、选择、打包）与 `dist:build` / `legacy:sync` 脚本。
+- `docs/upgrade-dsh-0.2.1-to-0.2.2.md`、`docs/version-distribution.md`。
+
 ## [0.2.2] - 2026-11-19
 
 ### Added

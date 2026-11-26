@@ -8,7 +8,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { analyzeSession, sha256 } from '../src/lib/parse.js'
 import { buildManifest, sessionRow } from '../src/lib/metrics.js'
-import { mergeCapture, safeId, sessionFile, slimRecord, untriggeredSkills } from '../src/lib/indexer.js'
+import { countInstances, failureRate } from '../src/lib/instances.js'
+import { safeId, sessionFile, untriggeredSkills } from '../src/lib/indexer.js'
+import { mergeCapture, slimRecord } from '../src/lib/record.js'
 
 const HEADER = { type: 'session', version: 4, id: 's-metrics', createdAt: 1_700_000_000_000, cwd: 'C:\\proj\\demo', isSeeded: false }
 
@@ -59,14 +61,19 @@ test('safeId / sessionFile 只产生安全文件名', () => {
 test('sessionRow：标题兜底、能力标记、重复与无活动计数', () => {
   const record = analyzeSession(HEADER, events(), { mtimeMs: 42, sizeBytes: 7 })
   record.instances[0].repeat = false
-  const rowView = sessionRow(record, { captured: true })
+  record.capture = { coverage: { fromSeq: 1, toSeq: 99, since: 100 } }
+  const rowView = sessionRow(record)
   assert.equal(rowView.id, 's-metrics')
   assert.equal(rowView.project, 'demo')
   assert.equal(rowView.cwd, 'C:\\proj\\demo')
   assert.match(rowView.title, /^demo · \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
   assert.deepEqual(rowView.caps, ['catalog', 'model', 'capture'])
   assert.deepEqual(rowView.skills, ['alpha'])
-  assert.equal(rowView.catalog.versions, 1)
+  // catalog.messages 是「收到过几条目录事件」，catalog.revisions 是
+  // 「内容真正变过几次」。两者必须分开：同一份目录重发两次，
+  // messages 涨到 2，revisions 仍是 1。
+  assert.equal(rowView.catalog.messages, 1)
+  assert.equal(rowView.catalog.revisions, 1)
   assert.equal(rowView.catalog.entries, 2)
   assert.equal(rowView.catalog.chars, 4)
   assert.equal(rowView.loads, 1)
@@ -79,8 +86,10 @@ test('sessionRow：标题兜底、能力标记、重复与无活动计数', () =
   assert.equal(rowView.turns, 1)
   assert.equal(rowView.steps, 1)
   assert.equal(rowView.captured, true)
-  assert.ok(['高', '中', '低'].includes(rowView.taskType.confidence))
-  assert.ok(Array.isArray(rowView.taskType.basis))
+  assert.deepEqual(rowView.capture, { fromSeq: 1, toSeq: 99, since: 100 })
+  // 任务类型/阶段这类启发式分类已删除：行里不该再出现猜出来的结论。
+  assert.equal(rowView.taskType, undefined)
+  assert.equal(rowView.classification, undefined)
 
   const noTitle = sessionRow({ session: { id: 'x', cwd: '' }, counts: {}, catalogs: [], instances: [] }, {})
   assert.equal(noTitle.project, '未命名项目')
@@ -97,9 +106,11 @@ test('buildManifest：曝光/触发/注入字符与未触发技能', () => {
       { name: 'gamma', description: 'G 技能（从不触发）', source: 'bundled', provider: 'filesystem' },
     ],
   }
-  const manifest = buildManifest([record], { builtAt: 123, captureSince: 100, registry, capturedIds: new Set(['s-metrics']) })
+  // 采集覆盖挂在记录上（来自采集行的 seq 区间），不再由索引器传布尔值。
+  record.capture = { coverage: { fromSeq: 1, toSeq: 99, since: 100 } }
+  const manifest = buildManifest([record], { builtAt: 123, registry })
 
-  assert.equal(manifest.schemaVersion, 2)
+  assert.equal(manifest.schemaVersion, 3)
   assert.equal(manifest.builtAt, 123)
   assert.equal(manifest.captureSince, 100)
   assert.equal(manifest.registryHash, 'reg-hash')
@@ -134,6 +145,7 @@ test('buildManifest：曝光/触发/注入字符与未触发技能', () => {
     loads: 1,
     userLoads: 0,
     failures: 0,
+    completed: 1,
     chars: 4,
     injectedChars: skillText('alpha', BODY).length,
   })
@@ -147,9 +159,11 @@ test('slimRecord：丢掉正文、截断长参数、按估算器补 tokensEst', 
   const record = analyzeSession(HEADER, events(), {})
   record.loads[0].args = 'x'.repeat(500)
   record.invocations.push({ seq: 90, time: 1, turn: 1, step: 1, name: 'beta', form: 'slash', chars: 10, text: '用户调用正文' })
-  const slim = slimRecord(record, { captured: true, estimateTokens: text => Math.ceil(text.length / 4), textOfInstance: () => skillText('alpha', BODY) })
+  record.capture = { coverage: { fromSeq: 1, toSeq: 99, since: 100 } }
+  const slim = slimRecord(record, { estimateTokens: text => Math.ceil(text.length / 4), textOfInstance: () => skillText('alpha', BODY) })
 
-  assert.equal(slim.captured, true)
+  // 会话级「已采集」布尔值换成覆盖区间：空覆盖表示当时未采集。
+  assert.deepEqual(slim.capture, { coverage: { fromSeq: 1, toSeq: 99, since: 100 } })
   assert.equal(slim.loads[0].args.length, 401)
   assert.ok(slim.loads[0].args.endsWith('…'))
   assert.ok(!('text' in slim.results[0]))
@@ -199,10 +213,67 @@ test('mergeCapture：采集补字段、补缺失调用、哈希冲突记 note', 
   assert.equal(beta.activity, 'pending')
   assert.ok(beta.notes.includes('仅采集记录（日志里没有这次调用）'))
   assert.equal(merged.counts.instances, 2)
-  assert.equal(merged.counts.modelLoads, 2)
+  assert.equal(merged.counts.loads, 2)
   assert.equal(merged.counts.catalogs, 1)
 
   // 空采集行不改动记录
   const untouched = analyzeSession(HEADER, events(), {})
   assert.equal(mergeCapture(untouched, []), untouched)
+})
+
+test('失败率只使用已完成实例，目录外调用不进入目录触发分子', () => {
+  const instances = [
+    { skill: 'alpha', trigger: { kind: 'model' }, load: { ok: false }, catalog: { status: 'in-catalog' } },
+    { skill: 'alpha', trigger: { kind: 'model' }, load: { ok: null }, catalog: { status: 'outside-catalog' } },
+    { skill: 'alpha', trigger: { kind: 'user' }, load: { ok: true }, catalog: { status: 'outside-catalog' } },
+  ]
+  assert.deepEqual(countInstances(instances), {
+    loads: 2,
+    userLoads: 1,
+    completed: 2,
+    pending: 1,
+    failures: 1,
+    duplicates: 0,
+    outsideCatalogLoads: 2,
+    unobservableCatalogLoads: 0,
+  })
+  assert.deepEqual(failureRate(instances), { numerator: 1, denominator: 2, value: 0.5 })
+  assert.equal(failureRate([]), null)
+})
+
+test('目录建立前的用户调用不进入目录触发会话', () => {
+  const before = [
+    row(1, 'turn/start', { turn: 1 }),
+    row(2, 'user/message', {
+      turn: 1,
+      step: 1,
+      source: { kind: 'skill-invocation', name: 'alpha', form: 'slash' },
+      content: [{ type: 'text', text: skillText('alpha', BODY) }],
+    }),
+    row(3, 'turn/end', { turn: 1 }),
+    row(4, 'user/message', {
+      turn: 1,
+      step: 1,
+      source: { kind: 'skill-catalog', form: 'full', entries: [{ name: 'alpha', description: 'A' }] },
+      content: [{ type: 'text', text: '目录正文' }],
+    }),
+  ]
+  const record = analyzeSession(HEADER, before)
+  assert.equal(record.instances[0].catalog.status, 'outside-catalog')
+
+  const manifest = buildManifest([record], { builtAt: 1 })
+  const alpha = manifest.skills.find(skill => skill.name === 'alpha')
+  assert.equal(alpha.exposureSessions, 1)
+  assert.equal(alpha.inCatalogTriggeredSessions, 0)
+  assert.equal(alpha.outsideCatalogLoads, 1)
+  assert.equal(manifest.sessions[0].outsideCatalogLoads, 1)
+})
+
+test('目录内调用计入目录触发会话', () => {
+  const record = analyzeSession(HEADER, events())
+  const manifest = buildManifest([record], { builtAt: 1 })
+  const alpha = manifest.skills.find(skill => skill.name === 'alpha')
+  assert.equal(alpha.exposureSessions, 1)
+  assert.equal(alpha.inCatalogTriggeredSessions, 1)
+  assert.equal(alpha.outsideCatalogLoads, 0)
 })

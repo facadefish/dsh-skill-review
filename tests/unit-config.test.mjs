@@ -4,15 +4,19 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULTS, PLUGIN_ID, PLUGIN_VERSION, SCHEMA_VERSION, layout, normalizeConfig, resolveDshHome } from '../src/lib/config.js'
 
+const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+
 test('PLC 身份与默认值就这几个', () => {
   assert.equal(PLUGIN_ID, 'dsh-skill-review')
-  assert.equal(PLUGIN_VERSION, '0.2.2')
-  assert.equal(SCHEMA_VERSION, 2)
+  assert.equal(PLUGIN_VERSION, '0.3.0')
+  assert.equal(SCHEMA_VERSION, 3)
   assert.deepEqual(DEFAULTS.capture, { enabled: true })
-  assert.deepEqual(DEFAULTS.ai, { enabled: false, model: '' })
+  // 观察器没有 AI 配置：删掉一个从没接通的开关，比留着一个假开关更诚实。
+  assert.equal('ai' in DEFAULTS, false)
   assert.equal(DEFAULTS.index.autoRefresh, true)
 })
 
@@ -28,7 +32,7 @@ test('空配置落到 $DSH_HOME 下的固定位置', () => {
   assert.equal(config.dataDir, path.join(path.resolve('C:\\dsh'), 'skill-review'))
   assert.equal(config.sessionsRoot, path.join(path.resolve('C:\\dsh'), 'sessions'))
   assert.deepEqual(config.capture, { enabled: true })
-  assert.deepEqual(config.ai, { enabled: false, model: '' })
+  assert.equal('ai' in config, false)
   assert.equal(config.index.autoRefresh, true)
   assert.equal(config.index.maxSessions, 5000)
   // 没有 DSH_HOME 时用 home/.dsh
@@ -67,17 +71,16 @@ test('布尔宽容：字符串/数字都认，垃圾回默认', () => {
 
 test('ai 开关与模型名；未知字段丢弃；非对象回默认', () => {
   const config = normalizeConfig(
-    { ai: { enabled: true, model: ' some-model ' }, 未知字段: 1, capture: 'not-an-object' },
+    { 未知字段: 1, capture: 'not-an-object' },
     { env: {}, home: 'C:\\Users\\x', cwd: 'C:\\work' },
   )
-  assert.deepEqual(config.ai, { enabled: true, model: 'some-model' })
   assert.deepEqual(config.capture, { enabled: true })
   assert.ok(!('未知字段' in config))
 
   for (const raw of [null, undefined, 42, 'x', []]) {
     const fallback = normalizeConfig(raw, { env: {}, home: 'C:\\Users\\x', cwd: 'C:\\work' })
     assert.equal(fallback.capture.enabled, true)
-    assert.equal(fallback.ai.enabled, false)
+    assert.equal('ai' in fallback, false)
   }
 })
 
@@ -92,7 +95,7 @@ test('index.maxSessions 只认正数', () => {
   assert.equal(normalizeConfig({ index: { autoRefresh: 'off' } }, opts).index.autoRefresh, false)
 })
 
-test('layout 是数据目录内的固定七处', () => {
+test('layout 是数据目录内的固定六处', () => {
   const dataDir = path.resolve('C:\\data\\skill-review')
   assert.deepEqual(layout(dataDir), {
     root: dataDir,
@@ -100,7 +103,17 @@ test('layout 是数据目录内的固定七处', () => {
     manifest: path.join(dataDir, 'manifest.json'),
     sessions: path.join(dataDir, 'sessions'),
     capture: path.join(dataDir, 'capture'),
-    captureRegistry: path.join(dataDir, 'capture', 'registry'),
-    cacheAi: path.join(dataDir, 'cache', 'ai'),
   })
+})
+
+test('0.3.0 只保留观察器配置和单宿主范围', () => {
+  const config = normalizeConfig({}, { env: {}, home: '/home/example', cwd: '/work' })
+  assert.equal(SCHEMA_VERSION, 3)
+  assert.equal('ai' in config, false)
+  assert.equal('cacheAi' in layout(config.dataDir), false)
+  assert.equal(pkg.version, '0.3.0')
+  assert.equal(pkg.engines.dsh, '>=0.2.1-rc.2 <0.3.0')
+  // 双版本分发包的入口一并撤掉：仓库里只剩一条代码线。
+  assert.equal(pkg.scripts['legacy:sync'], undefined)
+  assert.equal(pkg.scripts['dist:build'], undefined)
 })

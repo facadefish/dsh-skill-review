@@ -27,7 +27,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE_FILE = path.join(REPO, 'tests/fixtures/frozen-baseline.json')
 
 /** 允许这次交付碰的路径（用户拍板的白名单 + 测试目录本身 + 仓库级脚手架）。 */
-const ALLOWED_DIRS = ['src/', 'tests/', 'docs/', '.github/', '.tmp/', 'install/', 'legacy/', 'tools/']
+const ALLOWED_DIRS = ['src/', 'tests/', 'docs/', '.github/', '.tmp/']
 /** 维护者本机内部档案：已从 Git 索引移除，只在工作区出现，不得随仓库发布。 */
 const LOCAL_ONLY_FILES = ['PROGRESS.md', 'DELIVERY.md', 'AGENTS.local.md']
 const ALLOWED_FILES = [

@@ -1,18 +1,60 @@
 /**
  * API 契约单测：路由表齐全、参数校验给 400/404 而不是静默放过、
- * 刷新作业能查到终态、导出能不带参数导整份清单。
+ * 刷新作业能查到终态、导出能不带参数导整份清单，
+ * 以及「同一口径」——总览与技能列表的失败率/目录触发率必须逐位相等。
  *
  * 运行：node --test --test-isolation=none test/unit-api.test.mjs
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boot, call } from './helpers/host-harness.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import zlib from 'node:zlib'
+import { boot, call, BASE } from './helpers/host-harness.mjs'
 import { API_PREFIX, weekKey } from '../src/lib/api.js'
+import { missing } from '../src/lib/evidence.js'
+import { catalogDigest } from '../src/lib/catalog.js'
+
+/**
+ * 用给定的两批目录条目重写会话日志：两条 skill-catalog 消息，没有调用。
+ * 只保留判断 republish 所需的最小事件，避免别的口径干扰断言。
+ */
+function writeCatalogLog(file, sessionId, firstEntries, secondEntries) {
+  const header = { type: 'session', version: 4, id: sessionId, createdAt: BASE, cwd: 'C:\\\\proj\\\\smoke', isSeeded: false }
+  const catalogEvent = (seq, entries, update) => JSON.stringify({
+    type: 'user/message',
+    seq,
+    time: BASE + seq * 10,
+    data: {
+      content: [{ type: 'text', text: entries.map(([name, description]) => `- ${name}: ${description}`).join('\n') }],
+      source: {
+        kind: 'skill-catalog',
+        form: 'table',
+        update,
+        entries: entries.map(([name, description]) => ({ name, description })),
+      },
+    },
+  })
+  const lines = [
+    JSON.stringify(header),
+    JSON.stringify({ type: 'turn/start', seq: 1, time: BASE + 10, data: { turn: 1 } }),
+    catalogEvent(2, firstEntries, false),
+    catalogEvent(3, secondEntries, true),
+    JSON.stringify({ type: 'turn/end', seq: 4, time: BASE + 40, data: { turn: 1 } }),
+  ]
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const text = `${lines.join('\n')}\n`
+  // 写成两帧，顺带保证索引器的逐帧解压路径也被这条用例覆盖。
+  const split = text.indexOf('\n', text.indexOf('"seq":3')) + 1
+  fs.writeFileSync(file, Buffer.concat([
+    zlib.zstdCompressSync(Buffer.from(text.slice(0, split), 'utf8')),
+    zlib.zstdCompressSync(Buffer.from(text.slice(split), 'utf8')),
+  ]))
+}
 
 const SPEC_ROUTES = [
   'GET /status', 'POST /refresh', 'GET /job', 'GET /overview', 'GET /skills', 'GET /skill',
-  'GET /sessions', 'GET /session', 'GET /instance', 'POST /ai/summarize', 'POST /dev/rebuild',
-  'GET /export',
+  'GET /sessions', 'GET /session', 'GET /instance', 'POST /dev/rebuild', 'GET /export',
 ]
 
 test('路由表覆盖接口契约里的每一条', async (t) => {
@@ -23,6 +65,109 @@ test('路由表覆盖接口契约里的每一条', async (t) => {
   for (const route of SPEC_ROUTES) assert.ok(paths.includes(route), `缺路由：${route}`)
   assert.equal(paths.length, SPEC_ROUTES.length, `路由数量对不上：${paths.join(', ')}`)
   assert.equal(API_PREFIX, '/api/dsh-skill-review')
+  // 克制观察器不再提供模型归纳：这条路必须是 404，而不是悄悄回 503。
+  assert.ok(!paths.includes('POST /ai/summarize'), 'AI 归纳接口应已删除')
+})
+
+test('overview 与 skills 使用相同失败率和目录触发率', async (t) => {
+  const host = await boot({ root: '.tmp/unit-api-same-rate' })
+  t.after(() => host.handle.stop())
+  const overview = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
+  const skills = (await call(host.handle, { url: `${API_PREFIX}/skills` })).json
+  const alpha = skills.rows.find(row => row.name === 'alpha')
+  assert.ok(alpha, 'alpha 应在技能列表里')
+
+  // 合成日志：一次目录内成功调用，没有失败结果 → 分母为 0，比率不可获得。
+  // 关键是两处必须完全相等，而不是「各自看起来合理」。
+  assert.deepEqual(overview.kpis.failureRate, alpha.failureRate)
+  assert.deepEqual(overview.kpis.triggerRate, alpha.triggerRate)
+  assert.equal(alpha.inCatalogTriggeredSessions, 1)
+  assert.equal(alpha.outsideCatalogLoads, 0)
+
+  // 同一会话求和必须等于总览合计，否则页面上的加总对不上明细。
+  const sumLoads = skills.rows.reduce((sum, row) => sum + row.loads, 0)
+  assert.equal(overview.kpis.loads, sumLoads)
+})
+
+test('overview 的 republish 按目录哈希变化算，不按消息条数', async (t) => {
+  // 设计文档 observer-facts-design.md:74 的口径：
+  // republish = 首个目录之后，相邻目录哈希发生变化的事件数；相同哈希不计。
+  // 这条必须在 API 层验，因为「按条数」和「按哈希」在单测里都能自证，
+  // 只有走过 parse → record → metrics → views 的完整链路才分得清。
+  const host = await boot({ root: '.tmp/unit-api-republish' })
+  t.after(() => host.handle.stop())
+
+  // 同一份目录内容重发两次：两条消息、一个哈希 → republish 必须是 0。
+  writeCatalogLog(host.logFile, host.sessionId, [
+    ['alpha', '示例技能：写文档'],
+    ['beta', '示例技能：看图'],
+  ], [
+    ['alpha', '示例技能：写文档'],
+    ['beta', '示例技能：看图'],
+  ])
+  await host.handle.indexer.refresh({ mode: 'full' })
+  await host.handle.indexer.waitForIdle()
+  const sameHash = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
+  assert.equal(sameHash.kpis.catalogMessages, 2, '两条目录消息都要数进 catalogMessages')
+  assert.equal(sameHash.kpis.republish, 0, '同哈希重发不算重发')
+
+  // 换成真正不同的内容：相邻哈希变了 → republish 必须是 1。
+  writeCatalogLog(host.logFile, host.sessionId, [
+    ['alpha', '示例技能：写文档'],
+    ['beta', '示例技能：看图'],
+  ], [
+    ['alpha', '示例技能：写文档（已改写）'],
+    ['gamma', '示例技能：新增'],
+  ])
+  await host.handle.indexer.refresh({ mode: 'full' })
+  await host.handle.indexer.waitForIdle()
+  const diffHash = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
+  assert.equal(diffHash.kpis.catalogMessages, 2)
+  assert.equal(diffHash.kpis.republish, 1, '相邻哈希变化才算一次重发')
+})
+
+test('有采集行时 republish 仍按哈希，不被采集条数覆盖', async (t) => {
+  // mergeCapture() 会用采集行重算 counts；旧实现在那里按 row.update 计数，
+  // 一旦这个会话有采集文件，就会把 parse 按哈希算出的 0 覆盖成「带 update 的条数」。
+  // 这里专门造一份「采集行说目录重发过、但内容哈希没变」的数据。
+  const host = await boot({ root: '.tmp/unit-api-republish-capture' })
+  t.after(() => host.handle.stop())
+
+  writeCatalogLog(host.logFile, host.sessionId, [
+    ['alpha', '示例技能：写文档'],
+  ], [
+    ['alpha', '示例技能：写文档'],
+  ])
+  // 采集行：一条目录，带 update:true，但哈希与日志里的两条完全相同。
+  // 旧实现在 mergeCapture() 里数「带 update 的条数」→ 会把这里算成 2；
+  // 按哈希算则整段只有一个版本，republish 必须是 0。
+  const sameHash = catalogDigest([{ name: 'alpha', description: '示例技能：写文档' }])
+  const captureDir = path.join(host.dataDir, 'capture')
+  fs.mkdirSync(captureDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(captureDir, `${host.sessionId}.jsonl`),
+    JSON.stringify({ t: 'catalog', seq: 30, time: BASE + 300, update: true, entries: [['alpha', '示例技能：写文档']], hash: sameHash, chars: 10 }) + '\n',
+    'utf8',
+  )
+
+  await host.handle.indexer.refresh({ mode: 'full' })
+  await host.handle.indexer.waitForIdle()
+  const overview = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
+  const session = (await call(host.handle, { url: `${API_PREFIX}/session?id=${host.sessionId}` })).json
+
+  assert.equal(session.record.counts.catalogs, 3, '采集行应并入目录列表')
+  assert.equal(session.record.counts.republish, 0, '同哈希：采集行不能把它算成重发')
+  assert.equal(overview.kpis.republish, 0, '总览必须跟着同一口径')
+})
+
+test('部分采集的实例返回稳定缺失代码', () => {
+  assert.deepEqual(missing('not-captured'), {
+    kind: 'missing', source: null, reason: 'not-captured', at: null,
+  })
+  assert.deepEqual(missing('unobservable'), {
+    kind: 'missing', source: null, reason: 'unobservable', at: null,
+  })
+  assert.throws(() => missing('whatever'), /未知缺失原因/)
 })
 
 test('时间参数解析不了就 400，不静默当成没有过滤', async (t) => {
@@ -53,10 +198,10 @@ test('缺参数 400、未知技能 404、未知接口 404，错误体形状统�
   t.after(() => host.handle.stop())
   const get = (path) => call(host.handle, { url: `${API_PREFIX}${path}` })
 
-  const missing = await get('/skill')
-  assert.equal(missing.status, 400)
-  assert.deepEqual(Object.keys(missing.json), ['error'])
-  assert.deepEqual(Object.keys(missing.json.error).sort(), ['code', 'message'])
+  const missingParam = await get('/skill')
+  assert.equal(missingParam.status, 400)
+  assert.deepEqual(Object.keys(missingParam.json), ['error'])
+  assert.deepEqual(Object.keys(missingParam.json.error).sort(), ['code', 'message'])
 
   const unknownSkill = await get('/skill?name=%E6%B2%A1%E6%9C%89%E8%BF%99%E4%B8%AA%E6%8A%80%E8%83%BD')
   assert.equal(unknownSkill.status, 404)
@@ -68,6 +213,18 @@ test('缺参数 400、未知技能 404、未知接口 404，错误体形状统�
 
   const outside = await call(host.handle, { url: '/api/other/status' })
   assert.equal(outside.status, 404)
+})
+
+test('导出不在清单里的会话给 404，不导出盘上的旧文件', async (t) => {
+  const host = await boot({ root: '.tmp/unit-api-export-scope' })
+  t.after(() => host.handle.stop())
+
+  const ghost = await call(host.handle, { url: `${API_PREFIX}/export?session=session-ghost-9999` })
+  assert.equal(ghost.status, 404)
+  assert.equal(ghost.json.error.code, 'not_found')
+
+  const ghostSession = await call(host.handle, { url: `${API_PREFIX}/session?id=session-ghost-9999` })
+  assert.equal(ghostSession.status, 404)
 })
 
 test('刷新作业查到终态，导出不带参数导整份清单', async (t) => {

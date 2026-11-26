@@ -14,7 +14,7 @@ import crypto from 'node:crypto'
 import zlib from 'node:zlib'
 import { apply } from '../src/index.js'
 import { API_PREFIX, createApi } from '../src/lib/api.js'
-import { registryDigest } from '../src/lib/registry.js'
+import { normalizeSkillRow, registryDigest } from '../src/lib/registry.js'
 
 const SESSION_ID = 'session-smoke-0001'
 const CWD = 'C:\\proj\\smoke'
@@ -219,7 +219,8 @@ test('索引合成日志：多帧解压、目录曝光、一次加载，且不�
   assert.equal(status.json.index.state, 'ready')
   assert.equal(status.json.index.indexed, 1)
   assert.equal(status.json.capture.enabled, true)
-  assert.equal(status.json.registry.hash, registryDigest(REGISTRY_ROWS))
+  // 指纹算在规范化后的行上：宿主给什么字段顺序/多余字段都不该改变身份。
+  assert.equal(status.json.registry.hash, registryDigest(REGISTRY_ROWS.map(normalizeSkillRow)))
   assert.equal(status.json.registry.skills, 2)
 
   const overview = await call(env.handle, { url: `${API_PREFIX}/overview` })
@@ -345,7 +346,7 @@ test('错误体：400 / 404 / 500 都是 {error:{code,message}}', async (t) => {
   assert.equal(outside.status, 404)
 })
 
-test('POST 三个动作：refresh / ai/summarize / dev/rebuild、GET /export 带附件头', async (t) => {
+test('POST 两个动作：refresh / dev/rebuild、GET /export 带附件头', async (t) => {
   const env = await boot()
   t.after(() => env.handle.stop())
 
@@ -360,16 +361,9 @@ test('POST 三个动作：refresh / ai/summarize / dev/rebuild、GET /export 带
   assert.equal(job.json.state, 'done')
   assert.equal(job.json.mode, 'full')
 
+  // 模型归纳接口已删除：它必须是不存在，而不是悄悄回一个降级结果。
   const ai = await call(env.handle, { method: 'POST', url: `${API_PREFIX}/ai/summarize`, body: { scope: 'overview' } })
-  assert.equal(ai.status, 200)
-  assert.equal(ai.json.enabled, false)
-  assert.equal(ai.json.model, 'template')
-  assert.equal(ai.json.modelWired, false)
-  assert.equal(ai.json.fallback, 'template')
-  assert.match(ai.json.text, /个会话/)
-
-  const aiBad = await call(env.handle, { method: 'POST', url: `${API_PREFIX}/ai/summarize`, body: { scope: 'nope' } })
-  assert.equal(aiBad.status, 400)
+  assert.equal(ai.status, 404)
 
   const rebuild = await call(env.handle, { method: 'POST', url: `${API_PREFIX}/dev/rebuild` })
   assert.equal(rebuild.status, 200)
@@ -425,10 +419,10 @@ test('索引器跳过没变的日志：第二次刷新不重复解析', async (t
   assert.equal(second.totals.sessions, 1)
 })
 
-test('晚到的注册表快照会补一次索引刷新（来源不用等下个周期）', async (t) => {
+test('晚到的注册表快照只刷新快照，不重建历史索引', async (t) => {
   resetTemp()
   writeSessionLog()
-  // 前两次 list() 返回空（模拟 skills 提供方还没挂上），之后才给出真行。
+  // 前一次 list() 返回空（模拟 skills 提供方还没挂上），之后才给出真行。
   let calls = 0
   const rows = REGISTRY_ROWS
   const lateSkills = {
@@ -452,20 +446,46 @@ test('晚到的注册表快照会补一次索引刷新（来源不用等下个�
   const before = handle.indexer.status().job?.id ?? null
   assert.equal(handle.registryProvider().rows.length, 0, '启动时快照应为空')
 
-  // 第二次刷新（等价于 1.5s 重试）拿到非空快照 —— 应顺带踢一次索引刷新。
+  // 晚到的注册表是「现在」的事实：它可以被后续刷新读到，但历史实例的
+  // 「来源」不能靠它回填——那等于用今天的事实伪造昨天的记录。
   await handle.refreshRegistry()
   assert.ok(handle.registryProvider().rows.length > 0, '重试后应拿到注册表行')
   await handle.indexer.waitForIdle()
-  assert.notEqual(handle.indexer.status().job?.id ?? null, before, '应补跑一次索引刷新')
-
-  // 再刷一次注册表不应重复踢（只补一次）。
-  const afterKick = handle.indexer.status().job?.id ?? null
-  await handle.refreshRegistry()
-  await handle.indexer.waitForIdle()
-  assert.equal(handle.indexer.status().job?.id ?? afterKick, afterKick, '只应补一次')
+  assert.equal(handle.indexer.status().job?.id ?? before, before, '晚到的注册表不应踢索引刷新')
 })
 
-test('启动索引还在跑时，晚到的注册表快照会等任务收尾再补一次刷新', async (t) => {
+test('注册表按 cwd 分开存，两个工作区互不覆盖', async (t) => {
+  resetTemp()
+  writeSessionLog()
+  const seen = []
+  const skills = {
+    list: async options => {
+      seen.push(options?.cwd ?? '')
+      return options?.cwd === 'C:\\proj\\b'
+        ? [{ name: 'beta', description: '只属于 B', source: 'project-dsh', provider: 'filesystem' }]
+        : REGISTRY_ROWS.map((row) => ({ ...row }))
+    },
+    get: async (name) => REGISTRY_ROWS.find((row) => row.name === name),
+  }
+  const env = makeCtx({ skills })
+  const handle = apply(env.ctx, {
+    dataDir: DATA_DIR,
+    sessionsRoot: SESSIONS_DIR,
+    capture: { enabled: true },
+    ai: { enabled: false },
+    index: { autoRefresh: false },
+  })
+  t.after(() => handle.stop())
+  await handle.indexer.waitForIdle()
+
+  await handle.refreshRegistry('C:\\proj\\a')
+  await handle.refreshRegistry('C:\\proj\\b')
+  assert.ok(seen.includes('C:\\proj\\b'), '应当按 cwd 分别取过快照')
+  assert.deepEqual(handle.registryProvider('C:\\proj\\b').rows.map(row => row.name), ['beta'])
+  assert.ok(handle.registryProvider('C:\\proj\\a').rows.length > 1, 'A 项目的快照不能被 B 覆盖')
+})
+
+test('启动索引还在跑时，晚到的注册表快照不会打断任务，也不补跑', async (t) => {
   resetTemp()
   writeSessionLog()
   // 复制 120 份日志，把启动索引拉长到足够让「重试」落在任务运行期间。
@@ -498,9 +518,57 @@ test('启动索引还在跑时，晚到的注册表快照会等任务收尾再�
   assert.equal(handle.indexer.status().job?.state, 'running', '121 份日志的启动任务应当还在跑')
   await handle.refreshRegistry()
   assert.ok(handle.registryProvider().rows.length > 0, '重试后应拿到注册表行')
-  // 补踢挂在 waitForIdle().then(...) 上，再等两轮把新任务也等完。
+  // 注册表是「现在」的事实，不能用来回填历史实例的来源；所以它不该踢出
+  // 第二个索引任务，正在跑的启动任务也不该被打断。
   for (let i = 0; i < 3; i += 1) await handle.indexer.waitForIdle()
-  const kicked = handle.indexer.status().job?.id ?? null
-  assert.notEqual(kicked, bootJob, '任务在飞时当场 refresh 会被吞掉，必须等收尾后补跑')
+  assert.equal(handle.indexer.status().job?.id ?? null, bootJob, '晚到的注册表不应补跑索引')
   assert.equal(handle.indexer.status().job?.state, 'done')
+  assert.equal(handle.indexer.status().indexed, 121)
+})
+
+test('取消 full refresh 不覆盖上一份完整 manifest', async (t) => {
+  const env = await boot()
+  t.after(() => env.handle.stop())
+  const indexer = env.handle.indexer
+  // 多放几份日志，让任务必然跨过至少一次 await，取消才有机会落地。
+  const seed = fs.readFileSync(LOG_FILE)
+  for (let i = 0; i < 6; i += 1) {
+    const dir = path.join(SESSIONS_DIR, 'bulk-' + i, 'session-bulk-' + i)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'session.v4.jsonl.zstd'), seed)
+  }
+  indexer.refresh('full')
+  await indexer.waitForIdle()
+  const before = structuredClone(indexer.getManifest())
+  assert.equal(before.sessions.length, 7)
+
+  const job = indexer.refresh('full')
+  indexer.cancel()
+  await indexer.waitForIdle()
+
+  assert.equal(job.state, 'cancelled')
+  // 取消等于「这一轮什么都没发生」：清单与内存记录集都不许动。
+  assert.deepEqual(indexer.getManifest(), before)
+  assert.equal(indexer.getSession(SESSION_ID).session.id, SESSION_ID)
+})
+
+test('旧 schema 的清单视为不可读，下次刷新全量重建', async (t) => {
+  const env = await boot()
+  t.after(() => env.handle.stop())
+  const indexer = env.handle.indexer
+  const layout = indexer.layout
+
+  // 模拟升级前留下的 schema 2 清单：读得出来，但格式契约已经变了。
+  fs.writeFileSync(layout.manifest, JSON.stringify({ schemaVersion: 2, builtAt: 1, sessions: [{ id: SESSION_ID }], skills: [], totals: {} }))
+  fs.writeFileSync(layout.meta, JSON.stringify({ schemaVersion: 2, builtAt: 1, captureSince: 1, sessions: {} }))
+
+  indexer.load()
+  assert.equal(indexer.isReady(), false, '旧 schema 不应被当作可用清单')
+  assert.equal(indexer.getSession(SESSION_ID), null, '旧清单的记录集也不该被信任')
+
+  indexer.refresh('full')
+  await indexer.waitForIdle()
+  assert.equal(indexer.isReady(), true)
+  assert.equal(indexer.getManifest().schemaVersion, 3)
+  assert.equal(indexer.getSession(SESSION_ID).session.id, SESSION_ID)
 })

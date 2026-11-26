@@ -39,10 +39,58 @@ export function normalizeSkillRow(skill) {
   }
 }
 
-/** 注册表指纹：排序后 `name\0description` 拼接（与目录哈希同一套规则）。 */
+/**
+ * 递归排序对象键的稳定序列化。
+ *
+ * 注册表行的字段顺序由宿主决定，不能因为宿主换了字段顺序就换指纹——指纹
+ * 用来回答「这个技能还是不是同一个」，顺序不是身份。
+ */
+export function stableStringify(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
+  if (Array.isArray(value)) return `[${value.map(item => stableStringify(item)).join(',')}]`
+  const keys = Object.keys(value).sort()
+  return `{${keys.map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`
+}
+
+/**
+ * 注册表指纹：排序后按 `name\0description` 主键 + 稳定序列化的整行内容。
+ *
+ * 只看名字和描述会把「同名同描述、但换了来源/路径」当成同一个技能；
+ * 来源和路径正是判断「这次加载的是哪份文件」的依据，必须进指纹。
+ */
 export function registryDigest(rows) {
-  const lines = rows.map(row => `${row.name}\u0000${row.description}`).sort()
+  const lines = rows
+    .map(row => `${row.name}\u0000${row.description}\u0000${stableStringify(row)}`)
+    .sort()
   return sha256(lines.join('\n'))
+}
+
+/**
+ * 按 cwd 保存注册表快照。
+ *
+ * 一个宿主进程里可能有多个工作区：全局层相同、preset 层不同。拿 A 项目的
+ * 快照去解释 B 项目的调用是错的事实，所以按 cwd 分开存。
+ *
+ * 空结果不覆盖已有快照：启动早期 `skills.snapshot()` 可能还没就绪，把空表
+ * 当事实会把已经采到的来源冲掉。只有拿到非空行、或明确 `complete === true`
+ * 时才替换。
+ */
+export function createRegistryTracker({ skillsService, logger = null } = {}) {
+  const snapshots = new Map()
+  return {
+    async refresh(cwd = '') {
+      const key = String(cwd ?? '')
+      const value = await snapshotRegistry(skillsService, { cwd: key, logger })
+      if (value.rows.length > 0 || value.complete === true || !snapshots.has(key)) snapshots.set(key, value)
+      return snapshots.get(key)
+    },
+    get(cwd = '') {
+      return snapshots.get(String(cwd ?? '')) ?? null
+    },
+    size() {
+      return snapshots.size
+    },
+  }
 }
 
 /**

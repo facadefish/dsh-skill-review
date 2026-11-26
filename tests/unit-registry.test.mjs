@@ -4,7 +4,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { findSkill, normalizeSkillRow, registryDigest, snapshotRegistry } from '../src/lib/registry.js'
+import { createRegistryTracker, findSkill, normalizeSkillRow, registryDigest, snapshotRegistry } from '../src/lib/registry.js'
 
 test('normalizeSkillRow 只留可落盘的字段，缺什么兜什么', () => {
   const row = normalizeSkillRow({
@@ -127,4 +127,34 @@ test('snapshotRegistry：snapshot() 返回的形状不完整时也退回 list()'
     list: async () => [{ name: 'from-list', description: 'L' }],
   })
   assert.deepEqual(snapshot.rows.map(row => row.name), ['from-list'])
+})
+
+test('注册表来源和路径变化会改变身份指纹', () => {
+  const before = [normalizeSkillRow({ name: 'a', description: 'A', source: 'user-dsh', path: '/old/SKILL.md' })]
+  const after = [normalizeSkillRow({ name: 'a', description: 'A', source: 'project-dsh', path: '/new/SKILL.md' })]
+  assert.notEqual(registryDigest(before), registryDigest(after))
+  const sameSet = [normalizeSkillRow({ name: 'a', description: 'A', source: 'user-dsh', path: '/old/SKILL.md' })]
+  assert.equal(registryDigest(before), registryDigest(sameSet))
+})
+
+test('createRegistryTracker 按 cwd 分别保存快照，不拿空表冲掉已有结果', async () => {
+  const calls = []
+  const skills = {
+    snapshot: async options => {
+      calls.push(options.cwd ?? '')
+      if (options.cwd === 'C:\\empty') return { skills: [], complete: false }
+      return { skills: [{ name: 'a', description: 'A' }], complete: true }
+    },
+  }
+  const tracker = createRegistryTracker({ skillsService: skills })
+  const first = await tracker.refresh('C:\\proj')
+  assert.equal(first.rows.length, 1)
+  assert.equal(tracker.get('C:\\proj').rows.length, 1)
+  assert.equal(tracker.get('C:\\other'), null)
+
+  const empty = await tracker.refresh('C:\\empty')
+  assert.deepEqual(empty.rows, [])
+  await tracker.refresh('C:\\empty')
+  assert.deepEqual(tracker.get('C:\\empty').rows, [])
+  assert.deepEqual(calls, ['C:\\proj', 'C:\\empty', 'C:\\empty'])
 })
