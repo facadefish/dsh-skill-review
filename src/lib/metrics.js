@@ -56,27 +56,19 @@ export function sessionRow(record, options = {}) {
     parent: session.parent ?? null,
     depth: session.depth ?? 0,
     turns: counts.turns ?? 0,
-    steps: counts.steps ?? 0,
     // 目录事件数与目录版本数是两个概念：同一份目录重发多次，前者涨、后者不涨。
     // 名字与总览、客户端表头保持一致（catalogMessages / catalogRevisions），
     // 不再用一层 catalog.messages 再包一次。
     catalogMessages: counts.catalogMessages ?? 0,
     catalogRevisions: catalogs.length > 0 ? republishCount(catalogs) + 1 : 0,
     catalogChars: counts.catalogChars ?? 0,
-    republish: republishCount(catalogs),
     loads: instanceCounts.loads,
     userLoads: instanceCounts.userLoads,
     completed: instanceCounts.completed,
-    pending: instanceCounts.pending,
     failures: instanceCounts.failures,
     duplicates: instanceCounts.duplicates,
     outsideCatalogLoads: instanceCounts.outsideCatalogLoads,
-    unobservableCatalogLoads: instanceCounts.unobservableCatalogLoads,
-    noActivity: instances.filter(instance => instance.activity === 'no-activity').length,
-    // 注意与上面的 `pending`（未完成加载）区分：这里数的是「活动尚未收尾」的实例。
-    pendingActivity: instances.filter(instance => instance.activity === 'pending').length,
     skills: names,
-    captured,
     capture: coverage,
     // 采集覆盖的证据由后端判定，客户端只负责贴标签。
     captureEvidence: coverageEvidence(captured ? 'captured' : 'not-captured'),
@@ -101,27 +93,18 @@ export function skillAggregates(records = [], options = {}) {
         description: '',
         sources: new Set(),
         provider: null,
-        versions: [],
-        firstSeen: null,
-        lastSeen: null,
         exposureSessions: new Set(),
-        catalogExposures: 0,
         triggeredSessions: new Set(),
         inCatalogTriggeredSessions: new Set(),
         outsideCatalogLoads: 0,
-        unobservableCatalogLoads: 0,
         loads: 0,
         userLoads: 0,
         completed: 0,
         failures: 0,
         duplicates: 0,
-        injectionDuplicates: 0,
         chars: [],
         tokens: [],
-        ms: [],
         instances: 0,
-        emptyContent: 0,
-        noActivity: 0,
       }
       skills.set(name, row)
     }
@@ -136,13 +119,7 @@ export function skillAggregates(records = [], options = {}) {
       for (const entry of catalog.entries ?? []) {
         const row = touch(entry.name)
         row.exposureSessions.add(session.id)
-        row.catalogExposures += 1
         if (!row.description && entry.description) row.description = entry.description
-        const at = finite(catalog.time) ?? finite(session.createdAt)
-        if (at != null) {
-          row.firstSeen = row.firstSeen == null ? at : Math.min(row.firstSeen, at)
-          row.lastSeen = row.lastSeen == null ? at : Math.max(row.lastSeen, at)
-        }
       }
     }
 
@@ -156,18 +133,13 @@ export function skillAggregates(records = [], options = {}) {
       // 也不抹掉调用事实（它们分别计数）。
       if (instance?.catalog?.status === 'in-catalog') row.inCatalogTriggeredSessions.add(session.id)
       if (instance?.catalog?.status === 'outside-catalog') row.outsideCatalogLoads += 1
-      if (instance?.catalog?.status === 'unobservable') row.unobservableCatalogLoads += 1
       if (instance?.trigger?.kind === 'user') row.userLoads += 1
       else row.loads += 1
       if (typeof instance?.load?.ok === 'boolean') row.completed += 1
       if (instance?.load?.ok === false) row.failures += 1
       if (instance?.repeat === true) row.duplicates += 1
-      if (instance?.injectionDuplicate === true) row.injectionDuplicates += 1
-      if (instance?.load?.emptyContent === true) row.emptyContent += 1
-      if (instance?.activity === 'no-activity') row.noActivity += 1
       if (typeof instance?.load?.chars === 'number') row.chars.push(instance.load.chars)
       if (typeof instance?.load?.tokensEst === 'number') row.tokens.push(instance.load.tokensEst)
-      if (typeof instance?.load?.ms === 'number') row.ms.push(instance.load.ms)
       if (!row.description) {
         const hit = catalogs.find(catalog => (catalog.entries ?? []).some(entry => entry.name === name))
         const entry = hit?.entries?.find(e => e.name === name)
@@ -177,13 +149,6 @@ export function skillAggregates(records = [], options = {}) {
       // 选一个覆盖全部历史就是把推定写成事实。
       if (instance?.load?.source) row.sources.add(instance.load.source)
       if (instance?.load?.provider) row.provider = instance.load.provider
-      const hash = instance?.load?.contentHash
-      if (typeof hash === 'string' && hash.length > 0 && !row.versions.includes(hash)) row.versions.push(hash)
-      const at = finite(instance?.trigger?.time) ?? finite(session.createdAt)
-      if (at != null) {
-        row.firstSeen = row.firstSeen == null ? at : Math.min(row.firstSeen, at)
-        row.lastSeen = row.lastSeen == null ? at : Math.max(row.lastSeen, at)
-      }
     }
   }
 
@@ -209,31 +174,20 @@ export function skillAggregates(records = [], options = {}) {
         sourceKind,
         sourceEvidence,
         provider: row.provider ?? registryRow?.provider ?? null,
-        versions: row.versions.slice(-8),
-        firstSeen: row.firstSeen,
-        lastSeen: row.lastSeen,
         exposures: row.exposureSessions.size,
-        exposureSessions: row.exposureSessions.size,
-        catalogExposures: row.catalogExposures,
         sessions: row.triggeredSessions.size,
         inCatalogTriggeredSessions: row.inCatalogTriggeredSessions.size,
         outsideCatalogLoads: row.outsideCatalogLoads,
-        unobservableCatalogLoads: row.unobservableCatalogLoads,
         loads: row.loads,
         userLoads: row.userLoads,
         completed: row.completed,
         failures: row.failures,
         duplicates: row.duplicates,
-        injectionDuplicates: row.injectionDuplicates,
-        emptyContent: row.emptyContent,
-        noActivity: row.noActivity,
         instances: row.instances,
         charsAvg: avg(row.chars),
         tokensAvg: avg(row.tokens),
-        msAvg: avg(row.ms),
         triggerRate: ratio(row.inCatalogTriggeredSessions.size, row.exposureSessions.size),
         failureRate: ratio(row.failures, row.completed),
-        triggered: row.triggeredSessions.size > 0,
       }
     })
     .sort((a, b) => b.loads - a.loads || b.exposures - a.exposures || (a.name < b.name ? -1 : 1))

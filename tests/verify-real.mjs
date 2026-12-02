@@ -23,6 +23,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { analyzeSession } from '../src/lib/parse.js'
 import { listSessionLogs, readSessionLog } from '../src/lib/logfile.js'
+import { republishCount } from '../src/lib/catalog.js'
 
 const EXCLUDE_WINDOW_MS = 5 * 60 * 1000
 const ROOT = path.join(os.homedir(), '.dsh', 'sessions')
@@ -104,9 +105,10 @@ for (const row of ref.json.perSession) {
   const fields = {
     events: [mine.counts.events, row.events],
     turns: [mine.counts.turns, row.turns],
-    steps: [mine.counts.steps, row.steps],
+    // steps / republish 已不再落进记录：它们都能从事件和目录现算，这里现算后比。
+    steps: [read.events.filter(e => e?.type === 'step/start').length, row.steps],
     catalogCount: [mine.counts.catalogMessages, row.catalogCount],
-    republish: [mine.counts.republish, row.republish],
+    republish: [republishCount(mine.catalogs), row.republish],
     catalogChars: [mine.counts.catalogChars, row.catalogChars],
     modelLoads: [mine.counts.loads, row.modelLoads],
     userLoads: [mine.counts.userLoads, row.userLoads],
@@ -175,7 +177,6 @@ for (const row of ref.json.perSession) {
 const totals = {
   sessionsWithSkillActivity: compared.filter(({ mine }) => mine.counts.catalogMessages > 0 || mine.counts.loads > 0 || mine.counts.userLoads > 0).length,
   totalCatalogMessages: compared.reduce((a, { mine }) => a + mine.counts.catalogMessages, 0),
-  totalRepublish: compared.reduce((a, { mine }) => a + mine.counts.republish, 0),
   totalCatalogChars: compared.reduce((a, { mine }) => a + mine.counts.catalogChars, 0),
   totalModelLoads: compared.reduce((a, { mine }) => a + mine.counts.loads, 0),
   totalUserLoads: compared.reduce((a, { mine }) => a + mine.counts.userLoads, 0),
@@ -209,13 +210,12 @@ const live = { sessions: logs.length, withActivity: 0 }
 {
   // 全量读一遍当前会话，报「现在这一秒」的七个数，供审查者对同一命令的输出。
   const now = {
-    sessionsWithSkillActivity: 0, totalCatalogMessages: 0, totalRepublish: 0,
+    sessionsWithSkillActivity: 0, totalCatalogMessages: 0,
     totalCatalogChars: 0, totalModelLoads: 0, totalUserLoads: 0, totalFailures: 0,
   }
   for (const { mine } of compared) {
     if (mine.counts.catalogMessages > 0 || mine.counts.loads > 0 || mine.counts.userLoads > 0) now.sessionsWithSkillActivity += 1
     now.totalCatalogMessages += mine.counts.catalogMessages
-    now.totalRepublish += mine.counts.republish
     now.totalCatalogChars += mine.counts.catalogChars
     now.totalModelLoads += mine.counts.loads
     now.totalUserLoads += mine.counts.userLoads

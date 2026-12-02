@@ -105,7 +105,6 @@ export function buildOverview(manifest, recordsById, query = {}) {
   const completed = sum(row => row.completed)
   const duplicates = sum(row => row.duplicates)
   const catalogMessages = sum(row => row.catalogMessages)
-  const catalogRevisions = sum(row => row.catalogRevisions)
   const catalogChars = sum(row => row.catalogChars)
   const exposureSessions = selected.filter(row => (row.catalogMessages ?? 0) > 0)
   const triggeredSessions = selected.filter(row => (row.loads ?? 0) + (row.userLoads ?? 0) > 0)
@@ -134,20 +133,21 @@ export function buildOverview(manifest, recordsById, query = {}) {
     .map(row => ({ name: row.name, exposures: row.exposures, description: row.description, source: row.source }))
 
   const withActivity = selected.filter(row => (row.catalogMessages ?? 0) > 0 || (row.loads ?? 0) + (row.userLoads ?? 0) > 0)
-  // republish 是「相邻目录哈希变化」的和，不是「目录消息数 − 会话数」。
-  // 后者的语义是「同会话重复发布」，把「整表重发但内容没变」也算进去；
-  // 设计文档（observer-facts-design.md:74）要求同哈希不计，所以直接对
-  // 每会话按哈希算出的 republish 求和，与 scan-skills.mjs 同一口径。
-  const republish = sum(row => row.republish)
-  const inCatalogTriggered = skillsAgg.reduce((total, row) => total + row.inCatalogTriggeredSessions, 0)
+  // 目录内触发的分子必须按「会话」去重：同一会话触发两个技能只算一次，
+  // 否则分子会被技能数放大（出现过 10 ÷ 8 = 125%）。分母是目录曝光会话数。
+  const inCatalogTriggeredIds = new Set()
+  for (const record of records) {
+    for (const instance of record?.instances ?? []) {
+      if (instance?.catalog?.status === 'in-catalog') inCatalogTriggeredIds.add(record?.session?.id ?? 'unknown')
+    }
+  }
+  const inCatalogTriggered = inCatalogTriggeredIds.size
 
   const kpis = {
     sessions: selected.length,
     sessionsWithSkillActivity: withActivity.length,
     skills: exposedNames.length,
     catalogMessages,
-    catalogRevisions,
-    republish,
     loads,
     userLoads,
     completed,
@@ -175,7 +175,6 @@ export function buildOverview(manifest, recordsById, query = {}) {
       skills: '目录里出现过的技能名数（按筛选后的会话统计）',
       duplicate: '同会话同技能第 2 次及以后加载',
       sessions: '与 scan-skills.mjs 同口径：候选目录曝光或触发过技能的会话数',
-      republish: '相邻目录哈希变化次数（首个目录之后；同一份目录重发不计）',
     },
     trend,
     topSkills,
@@ -308,8 +307,8 @@ export function buildSkillProfile(manifest, recordsById, name) {
     coParticipants,
     trend: [...trendMap.values()].sort((a, b) => (a.week < b.week ? -1 : 1)),
     summary: profileSummary({
-      exposureSessions: row.exposureSessions,
-      triggeredSessions: row.sessions,
+      exposures: row.exposures,
+      sessions: row.sessions,
       loads: row.loads,
       failures: row.failures,
     }),
@@ -519,7 +518,7 @@ export function buildInstanceView(manifest, recordsById, sessionId, instanceId) 
         evidence: coverageEvidence(captured ? 'captured' : 'not-captured'),
         text: captured
           ? '本会话有旁路采集文件：来源、耗时与文件清单可取自采集行。'
-          : '本会话发生在插件安装之前：只有旁路采集才能拿到的字段显示为「当时未安装插件」。',
+          : '本会话没有旁路采集文件：只有旁路采集才能拿到的字段显示为「当时未采集」。',
       },
       { evidence: association('log'), text: '窗口内助手文本与工具调用只是同窗口内的时间相邻，不构成因果。' },
       { evidence: missing('unobservable'), text: '模型是否据此改变了做法，日志不可观察。' },

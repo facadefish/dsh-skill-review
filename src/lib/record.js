@@ -10,7 +10,7 @@
  * @module lib/record
  */
 import { SCHEMA_VERSION } from './config.js'
-import { republishCount, catalogAt } from './catalog.js'
+import { catalogAt } from './catalog.js'
 import { countInstances } from './instances.js'
 
 /**
@@ -91,27 +91,8 @@ export function slimRecord(record, options = {}) {
     timeline: record.timeline,
     turns: record.turns,
     blanks: record.blanks,
-    // 阶段分类要读「末尾计划模式 / 末尾待办」，slim 时必须留下这两条线；
-    // 只保留最后 50 次写入，单条待办正文截断到 120 字。
-    plans: record.plans ?? [],
-    todoWrites: (record.todoWrites ?? []).slice(-50).map(write => ({
-      seq: write.seq,
-      time: write.time,
-      turn: write.turn,
-      todos: (write.todos ?? []).map(todo => ({
-        content: String(todo?.content ?? '').slice(0, 120),
-        status: String(todo?.status ?? ''),
-      })),
-    })),
     compactions: record.compactions,
     workspace: record.workspace,
-    assistant: record.assistant,
-    modelSelections: record.modelSelections,
-    titles: record.titles,
-    users: record.users,
-    firstUserText: record.firstUserText,
-    lastUserText: record.lastUserText,
-    tools: record.tools,
     // 采集覆盖按实际采集行的 seq 区间落盘；没有采集行就是 null（不是 false）。
     capture: record.capture ?? { coverage: null },
     unreadable: record.unreadable ?? null,
@@ -289,7 +270,7 @@ export function mergeCapture(record, captureRows) {
         userText: '',
         assistantText: '',
       },
-      impact: { window: { fromSeq: load.seq, toSeq: null }, nextAssistantSeq: null, assistantExcerpt: '', assistantChars: 0, toolsAfter: [], files: [], carryOver: [], compactedAt: null },
+      impact: { window: { fromSeq: load.seq, toSeq: null }, nextAssistantSeq: null, assistantExcerpt: '', toolsAfter: [], files: [], carryOver: [], compactedAt: null },
       activity: 'pending',
       notes: ['仅采集记录（日志里没有这次调用）'],
       tier: 'capture',
@@ -345,7 +326,7 @@ export function mergeCapture(record, captureRows) {
         userText: '',
         assistantText: '',
       },
-      impact: { window: { fromSeq: invoke.seq, toSeq: null }, nextAssistantSeq: null, assistantExcerpt: '', assistantChars: 0, toolsAfter: [], files: [], carryOver: [], compactedAt: null },
+      impact: { window: { fromSeq: invoke.seq, toSeq: null }, nextAssistantSeq: null, assistantExcerpt: '', toolsAfter: [], files: [], carryOver: [], compactedAt: null },
       activity: 'pending',
       notes: ['仅采集记录（日志里没有这次调用）'],
       tier: 'capture',
@@ -358,16 +339,13 @@ export function mergeCapture(record, captureRows) {
   record.counts = {
     ...(record.counts ?? {}),
     catalogMessages: record.catalogs.length,
-    // republish 按相邻目录哈希变化算，不按消息条数：整表替换但内容没变
+    // 目录版本按相邻目录哈希变化算，不按消息条数：整表替换但内容没变
     // 不是一次重发。采集补进来的目录行也走同一口径，否则一旦有采集行，
     // 这里就会把 parse.js 按哈希算出的结果覆盖成「带 update 的条数」。
-    republish: republishCount(record.catalogs),
     catalogChars: record.catalogs.reduce((sum, row) => sum + (row.chars ?? 0), 0),
     // 实例相关的计数一律由 countInstances() 重算：补进来的采集实例也要计入，
     // 否则 counts.completed / userLoads 会停在合并前的值。
     ...countInstances(record.instances),
-    results: record.results?.length ?? 0,
-    instances: record.instances.length,
   }
   record.notes = [...(record.notes ?? []), ...notes]
   return record

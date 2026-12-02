@@ -60,7 +60,7 @@ indexer.js  ── 增量索引 ──►  slimRecord + <dataDir>/manifest.json�
 | 概念 | 唯一名字 | 不要再写 |
 | --- | --- | --- |
 | 目录事件数 | `catalogMessages` | `counts.catalogs`、`catalog.messages` |
-| 目录版本数 | `catalogRevisions` | `catalog.revisions`、`republish + 1` 的心算 |
+| 目录版本数 | `catalogRevisions` | `catalog.revisions`、`republish`、`republish + 1` 的心算 |
 | 模型加载数 | `loads` | `modelLoads` |
 | 实例重算的计数 | `instanceCounts` | `counts2` |
 | 证据标签 | `evidence`（类名 `dsi-evidence`） | `tier`、`dsi-tier` |
@@ -74,10 +74,10 @@ indexer.js  ── 增量索引 ──►  slimRecord + <dataDir>/manifest.json�
 
 1. **只追加**：采集只往数据目录追加事件；会话日志只读。`tests/guard-sessions.test.mjs` 用写入口探针证明测试期间零写入 `~/.dsh`。
 2. **曝光与加载分离**：`catalog`（目录注入）与 `load`（`skill` 工具调用）是两种事实，任何统计字段都必须能说清来源。
-3. **重发按哈希**：同一会话里目录内容哈希变化计一次 `republish`；消息重复不算。`catalogMessages`（目录事件数）与 `catalogRevisions`（相邻哈希不同的版本数）是两个字段，任何接口都不得用一个字段同时表示两者；`/overview` 的 `kpis.republish` 是对每会话按哈希算出的值求和，不是「消息数 − 会话数」。
+3. **重发按哈希**：同一会话里目录内容哈希变化计一次目录版本；消息重复不算。`catalogMessages`（目录事件数）与 `catalogRevisions`（相邻哈希不同的版本数）是两个字段，任何接口都不得用一个字段同时表示两者。`catalogRevisions` 是**唯一**的版本数口径：`republish` 已删除，需要「重发了几次」时由 `catalogRevisions - 1` 现场推导，不再单独存一个偏移量。
 4. **失败只在带 `error` 时计数**：工具返回普通文本不是失败。
 5. **比率带分母**：分母为 0 输出「不可获得」，不输出 0。
-6. **证据档位**：直接读日志得到的是「事实」，启发式推断标「推定」，读不到的显式写「不可观察」或「当时未安装插件」。
+6. **证据档位**：直接读日志得到的是「事实」，启发式推断标「推定」，读不到的显式写「不可观察」或「当时未采集」（采集覆盖只能证明「早于覆盖」，不能证明「没装插件」）。
 7. **记录瘦身**：`slimRecord` 丢掉正文与长参数，只保留展示需要的字段与估算 token。
 8. **包根即插件**：仓库根 `package.json` 是包清单，`src/` 是运行时源码；没有构建步骤，Node 直接执行 ESM。
 9. **唯一指标层**：所有比率与计数只在 `metrics.js` / `views.js` 算一次，页面与接口读同一份数字。

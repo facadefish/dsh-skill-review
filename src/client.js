@@ -91,11 +91,49 @@ window.__ModuleLoader__.load({
         'label.catalogMessages': '目录消息',
         'label.catalogRevisions': '目录版本',
         'label.catalogChars': '目录字符',
-        'label.republish': '重复发布',
         'label.triggerRate': '触发率',
         'label.failureRate': '失败率',
         'label.exposures': '曝光会话',
         'label.triggeredSessions': '触发会话',
+        'label.triggeredAny': '触发会话（含目录外）',
+        'label.triggeredInCatalog': '目录内触发会话',
+        'hint.triggeredInCatalog': '只算目录里有这个技能时的会话',
+        'label.turns': '轮次',
+        'label.session': '会话',
+        'label.instance': '实例',
+        'label.trigger': '触发方式',
+        'label.chars': '字符',
+        'label.result': '结果',
+        'label.item': '项',
+        'label.value': '值',
+        'label.name': '名称',
+        'label.charsAvg': '注入字符均值',
+        'label.tokensAvg': '注入 token 均值（估算）',
+        'label.howNumbers': '这一页的数字怎么来的',
+        'label.indexState': '索引状态',
+        'label.moreNumbers': '更多数字',
+        'label.touchedOnly': '只看加载过的',
+        'label.touchedSkillsOnly': '只看加载过技能的',
+        'nav.overview': '总览',
+        'nav.skills': '技能',
+        'nav.sessions': '会话',
+        'state.neverLoaded': '未加载过',
+        'state.sourceUnknown': '来源未记录',
+        'state.unnamedProject': '未命名项目',
+        'state.searchPlaceholder': '按标题 / 项目 / 会话 id 筛选',
+        'state.unknownReason': '未知原因',
+        'state.unavailable': '不可获得',
+        'state.captureWritten': '已写',
+        'state.indexed': '已索引',
+        'label.lines': '行',
+        'label.turnsUnit': '轮',
+        'state.exposedSessions': '个会话曝光',
+        'badge.model': '模型调用',
+        'badge.ok': '成功',
+        'badge.incomplete': '未完成',
+        'badge.mainSession': '主会话',
+        'action.allSkills': '全部技能 →',
+        'action.allSessions': '全部会话 →',
         'label.project': '项目',
         'label.tier': '证据',
         'label.trend': '按周',
@@ -110,7 +148,7 @@ window.__ModuleLoader__.load({
         'evidence.kind.inference': '推定',
         'evidence.kind.estimate': '估算',
         'evidence.kind.missing': '缺失',
-        'evidence.reason.not-captured': '当时未安装插件',
+        'evidence.reason.not-captured': '当时未采集',
         'evidence.reason.unobservable': '不可观察',
         'evidence.reason.unavailable': '不可获得',
         'label.topSkills': '加载最多的技能',
@@ -153,11 +191,49 @@ window.__ModuleLoader__.load({
         'label.catalogMessages': 'Catalog messages',
         'label.catalogRevisions': 'Catalog revisions',
         'label.catalogChars': 'Catalog chars',
-        'label.republish': 'Republished',
         'label.triggerRate': 'Trigger rate',
         'label.failureRate': 'Failure rate',
         'label.exposures': 'Exposed sessions',
         'label.triggeredSessions': 'Triggered sessions',
+        'label.triggeredAny': 'Triggered (incl. outside catalog)',
+        'label.triggeredInCatalog': 'Triggered in catalog',
+        'hint.triggeredInCatalog': 'Counts only sessions whose catalog listed this skill',
+        'label.turns': 'Turns',
+        'label.session': 'Session',
+        'label.instance': 'Instance',
+        'label.trigger': 'Trigger',
+        'label.chars': 'Chars',
+        'label.result': 'Result',
+        'label.item': 'Item',
+        'label.value': 'Value',
+        'label.name': 'Name',
+        'label.charsAvg': 'Mean injected chars',
+        'label.tokensAvg': 'Mean injected tokens (est.)',
+        'label.howNumbers': 'Where these numbers come from',
+        'label.indexState': 'Index state',
+        'label.moreNumbers': 'More numbers',
+        'label.touchedOnly': 'Loaded only',
+        'label.touchedSkillsOnly': 'Loaded a skill only',
+        'nav.overview': 'Overview',
+        'nav.skills': 'Skills',
+        'nav.sessions': 'Sessions',
+        'state.neverLoaded': 'Never loaded',
+        'state.sourceUnknown': 'Source not recorded',
+        'state.unnamedProject': 'Unnamed project',
+        'state.searchPlaceholder': 'Filter by title, project or session id',
+        'state.unknownReason': 'unknown reason',
+        'state.unavailable': 'Unavailable',
+        'state.captureWritten': 'Written',
+        'state.indexed': 'Indexed',
+        'label.lines': 'lines',
+        'label.turnsUnit': 'turn(s)',
+        'state.exposedSessions': 'exposed sessions',
+        'badge.model': 'Model call',
+        'badge.ok': 'OK',
+        'badge.incomplete': 'Incomplete',
+        'badge.mainSession': 'Main session',
+        'action.allSkills': 'All skills →',
+        'action.allSessions': 'All sessions →',
         'label.project': 'Project',
         'label.tier': 'Evidence',
         'label.trend': 'By week',
@@ -204,7 +280,7 @@ window.__ModuleLoader__.load({
      * 为什么不写 0：0 是一个事实（记录了 0 次），null 是「日志里没有这个字段」，
      * 两者在验收里含义不同，混用会把「不可观察」说成「没发生」。
      */
-    function fmt(value, fallback = '不可获得') {
+    function fmt(value, fallback = T('evidence.reason.unavailable')) {
       if (value === null || value === undefined) return fallback
       if (typeof value === 'number') return Number.isFinite(value) ? String(value) : fallback
       return String(value)
@@ -226,7 +302,7 @@ window.__ModuleLoader__.load({
      */
     function rateText(rate) {
       if (!rate || typeof rate.value !== 'number' || !Number.isFinite(rate.value)) {
-        return rate ? `${rate.numerator ?? 0} ÷ ${rate.denominator ?? 0}` : '不可获得'
+        return rate ? `${rate.numerator ?? 0} ÷ ${rate.denominator ?? 0}` : T('state.unavailable')
       }
       const pct = Math.round(rate.value * 1000) / 10
       return `${rate.numerator} ÷ ${rate.denominator} = ${pct}%`
@@ -393,7 +469,7 @@ window.__ModuleLoader__.load({
 
     function Failed(props) {
       return h('div', { className: 'dsi-state dsi-state--error' },
-        `${T('state.error')}：${props.error && props.error.message ? props.error.message : '未知原因'}`,
+        `${T('state.error')}：${props.error && props.error.message ? props.error.message : T('state.unknownReason')}`,
         props.action || null)
     }
 
@@ -428,7 +504,7 @@ window.__ModuleLoader__.load({
       return h('table', { className: 'dsi-table' },
         h('thead', null, h('tr', null, props.columns.map(column => h('th', { key: column.key }, column.title)))),
         h('tbody', null, props.rows.map((row, index) => h('tr', { key: row.key || index },
-          props.columns.map(column => h('td', { key: column.key }, column.render ? column.render(row) : fmt(row[column.key])))))))
+          props.columns.map(column => h('td', { key: column.key, 'data-label': column.title }, column.render ? column.render(row) : fmt(row[column.key])))))))
     }
 
     function List(props) {
@@ -466,28 +542,27 @@ window.__ModuleLoader__.load({
           h(Kpi, { label: T('label.loads'), value: kpis.loads }),
           h(Kpi, { label: T('label.triggerRate'), value: rateText(kpis.triggerRate), hint: data.labels ? data.labels.triggerRate : null })),
         h('details', { className: 'dsi-more' },
-          h('summary', null, '更多数字'),
+          h('summary', null, T('label.moreNumbers')),
           h('div', { className: 'dsi-kpis' },
             h(Kpi, { label: T('label.userLoads'), value: kpis.userLoads }),
             h(Kpi, { label: T('label.failures'), value: kpis.failures }),
             h(Kpi, { label: T('label.duplicates'), value: kpis.duplicates }),
             h(Kpi, { label: T('label.catalogMessages'), value: kpis.catalogMessages }),
-            h(Kpi, { label: T('label.republish'), value: kpis.republish }),
             h(Kpi, { label: T('label.catalogChars'), value: kpis.catalogChars }),
             h(Kpi, { label: T('label.failureRate'), value: rateText(kpis.failureRate), hint: data.labels ? data.labels.failureRate : null }))),
         (data.trend && data.trend.length > 0)
           ? h(Card, { title: T('label.trend') },
-            data.trend.map(row => h(Bar, { key: row.week, label: `${row.week} · ${row.sessions} 会话 · ${row.loads} 加载`, value: row.loads, max: maxTrend })))
+            data.trend.map(row => h(Bar, { key: row.week, label: `${row.week} · ${row.sessions} ${T('label.sessions')} · ${row.loads} ${T('label.loads')}`, value: row.loads, max: maxTrend })))
           : null,
         h('div', { className: 'dsi-grid' },
           h(Card, { title: T('label.topSkills') },
             (data.topSkills && data.topSkills.length > 0)
               ? h(Table, {
                 columns: [
-                  { key: 'name', title: '技能', render: row => h(Link, { to: `skill/${encodeURIComponent(row.name)}` }, row.name) },
+                  { key: 'name', title: T('label.skills'), render: row => h(Link, { to: `skill/${encodeURIComponent(row.name)}` }, row.name) },
                   { key: 'loads', title: T('label.loads') },
                   { key: 'exposures', title: T('label.exposures') },
-                  { key: 'sessions', title: T('label.triggeredSessions') },
+                  { key: 'sessions', title: T('label.triggeredAny') },
                   { key: 'triggerRate', title: T('label.triggerRate'), render: row => rateText(row.triggerRate) },
               { key: 'outsideCatalogLoads', title: T('catalog.outside-catalog'), render: row => fmt(row.outsideCatalogLoads) },
                 ],
@@ -499,12 +574,12 @@ window.__ModuleLoader__.load({
               ? h(List, {
                 items: data.untriggered.map(row => h('span', null,
                   h(Link, { to: `skill/${encodeURIComponent(row.name)}` }, row.name),
-                  ` · ${row.exposures} 个会话曝光`)),
+                  ` · ${row.exposures} ${T('state.exposedSessions')}`)),
               })
               : h(Empty, { text: T('state.emptyFilter') }))),
         h('div', { className: 'dsi-row' },
-          h(Link, { to: 'skills' }, '全部技能 →'),
-          h(Link, { to: 'sessions' }, '全部会话 →')))
+          h(Link, { to: 'skills' }, T('action.allSkills')),
+          h(Link, { to: 'sessions' }, T('action.allSessions'))))
     }
 
     // ---------- 技能列表 ----------
@@ -541,15 +616,15 @@ window.__ModuleLoader__.load({
             h('option', { value: 'sessions' }, T('label.triggeredSessions')),
             h('option', { value: 'exposures' }, T('label.exposures')),
             h('option', { value: 'failures' }, T('label.failures')),
-            h('option', { value: 'name' }, '名称')),
+            h('option', { value: 'name' }, T('label.name'))),
           h('label', { className: 'dsi-muted' },
             h('input', { type: 'checkbox', checked: touchedOnly, onChange: event => setTouchedOnly(event.target.checked) }),
-            ` 只看加载过的（${touchedCount} / ${all.length}）`)),
+            ` ${T('label.touchedOnly')}（${touchedCount} / ${all.length}）`)),
         rows.length === 0
           ? h(Empty, { text: T('state.emptyFilter') })
           : h(Table, {
             columns: [
-              { key: 'name', title: '技能', render: row => h(Link, { to: `skill/${encodeURIComponent(row.name)}` }, row.name) },
+              { key: 'name', title: T('label.skills'), render: row => h(Link, { to: `skill/${encodeURIComponent(row.name)}` }, row.name) },
               {
                 key: 'source',
                 title: T('label.sources'),
@@ -558,7 +633,9 @@ window.__ModuleLoader__.load({
                 // 一个技能在历史上可能来自多个目录，所以按集合逐个列出。
                 render: row => {
                   const list = (row.sources && row.sources.length > 0) ? row.sources : (row.source ? [row.source] : [])
-                  if (list.length === 0) return '未加载过，来源未记录'
+                  // 「没读到来源」和「没加载过」是两件事：加载过但日志里没有
+                  // 目录快照，来源就是不可观察；没加载过才谈得上「未加载」。
+                  if (list.length === 0) return (row.loads + row.userLoads) > 0 ? T('state.sourceUnknown') : T('state.neverLoaded')
                   return h('span', null,
                     list.join(' / '),
                     row.sourceEvidence && row.sourceEvidence.kind === 'inference'
@@ -567,7 +644,10 @@ window.__ModuleLoader__.load({
                 },
               },
               { key: 'exposures', title: T('label.exposures') },
-              { key: 'sessions', title: T('label.triggeredSessions') },
+              // 触发率的分母是「目录里有这个技能的会话」，分子是其中真触发过的；
+              // 这一列数的是所有触发（含目录外），所以表头写明「含目录外」，
+              // 否则读者会拿它当触发率的分子，得出大于 100% 的结论。
+              { key: 'sessions', title: T('label.triggeredAny') },
               { key: 'loads', title: T('label.loads') },
               { key: 'failures', title: T('label.failures') },
               { key: 'duplicates', title: T('label.duplicates') },
@@ -599,22 +679,23 @@ window.__ModuleLoader__.load({
         h('p', { className: 'dsi-summary' }, data.summary || ''),
         h('div', { className: 'dsi-kpis' },
           h(Kpi, { label: T('label.exposures'), value: row.exposures }),
-          h(Kpi, { label: T('label.triggeredSessions'), value: row.sessions }),
+          h(Kpi, { label: T('label.triggeredInCatalog'), value: row.inCatalogTriggeredSessions, hint: T('hint.triggeredInCatalog') }),
+          h(Kpi, { label: T('label.triggeredAny'), value: row.sessions }),
           h(Kpi, { label: T('label.loads'), value: row.loads }),
           h(Kpi, { label: T('label.failures'), value: row.failures }),
           h(Kpi, { label: T('label.triggerRate'), value: rateText(row.triggerRate) }),
-          h(Kpi, { label: '注入字符均值', value: fmt(row.charsAvg) }),
-          h(Kpi, { label: '注入 token 均值（估算）', value: fmt(row.tokensAvg) }),
-          h(Kpi, { label: T('label.sources'), value: (data.sources && data.sources.length > 0) ? data.sources.join(' / ') : fmt(row.source, '不可观察') })),
+          h(Kpi, { label: T('label.charsAvg'), value: fmt(row.charsAvg) }),
+          h(Kpi, { label: T('label.tokensAvg'), value: fmt(row.tokensAvg) }),
+          h(Kpi, { label: T('label.sources'), value: (data.sources && data.sources.length > 0) ? data.sources.join(' / ') : fmt(row.source, T('catalog.unobservable')) })),
         h(Card, { title: T('label.instances') },
           (data.instances && data.instances.length > 0)
             ? h(Table, {
               columns: [
-                { key: 'sessionTitle', title: '会话', render: item => h(Link, { to: `instance/${encodeURIComponent(item.session)}/${encodeURIComponent(item.id)}` }, item.sessionTitle || item.session) },
-                { key: 'id', title: '实例' },
-                { key: 'kind', title: '触发方式', render: item => (item.trigger && item.trigger.kind === 'user' ? T('badge.user') : '模型调用') },
-                { key: 'chars', title: '字符', render: item => fmt(item.load && item.load.chars) },
-                { key: 'ok', title: '结果', render: item => (item.load && item.load.ok === false ? h(Badge, { kind: 'error', text: T('badge.failure') }) : (item.load && item.load.ok === true ? '成功' : '未完成')) },
+                { key: 'sessionTitle', title: T('label.session'), render: item => h(Link, { to: `instance/${encodeURIComponent(item.session)}/${encodeURIComponent(item.id)}` }, item.sessionTitle || item.session) },
+                { key: 'id', title: T('label.instance') },
+                { key: 'kind', title: T('label.trigger'), render: item => (item.trigger && item.trigger.kind === 'user' ? T('badge.user') : T('badge.model')) },
+                { key: 'chars', title: T('label.chars'), render: item => fmt(item.load && item.load.chars) },
+                { key: 'ok', title: T('label.result'), render: item => (item.load && item.load.ok === false ? h(Badge, { kind: 'error', text: T('badge.failure') }) : (item.load && item.load.ok === true ? T('badge.ok') : T('badge.incomplete'))) },
                 { key: 'catalog', title: T('label.catalogStatus'), render: item => (item.catalog ? catalogText(item.catalog) : T('evidence.reason.unavailable')) },
               ],
               rows: data.instances,
@@ -622,9 +703,9 @@ window.__ModuleLoader__.load({
             : h(Empty, { text: T('state.emptyFilter') })),
         h('div', { className: 'dsi-grid' },
           h(Card, { title: T('label.coParticipants') },
-            h(List, { items: (data.coParticipants || []).map(item => `${item.name} · ${item.sessions} 个会话`) })),
+            h(List, { items: (data.coParticipants || []).map(item => `${item.name} · ${item.sessions} ${T('label.sessions')}`) })),
           h(Card, { title: T('label.trend') },
-            h(List, { items: (data.trend || []).map(item => `${item.week} · ${item.loads} 加载 · ${item.failures} 失败`) }))),
+            h(List, { items: (data.trend || []).map(item => `${item.week} · ${item.loads} ${T('label.loads')} · ${item.failures} ${T('label.failures')}`) }))),
         h(Card, { title: T('label.tier') },
           h(List, { items: (data.evidence || []).map(item => h('span', null, h(Evidence, { value: item.evidence }), ` ${item.text}`)) })),
         h(Link, { to: 'skills' }, `← ${T('action.back')}`))
@@ -657,20 +738,20 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsi-toolbar' },
           h('input', {
             className: 'dsi-input',
-            placeholder: '按标题 / 项目 / 会话 id 筛选',
+            placeholder: T('state.searchPlaceholder'),
             value: query,
             onChange: event => setQuery(event.target.value),
           }),
           h('label', { className: 'dsi-muted' },
             h('input', { type: 'checkbox', checked: withSkillsOnly, onChange: event => setWithSkillsOnly(event.target.checked) }),
-            ` 只看加载过技能的（${withSkillsCount} / ${all.length}）`)),
+            ` ${T('label.touchedSkillsOnly')}（${withSkillsCount} / ${all.length}）`)),
         rows.length === 0
           ? h(Empty, { text: T('state.emptyFilter') })
           : h(Table, {
             columns: [
-              { key: 'title', title: '会话', render: row => h(Link, { to: `session/${encodeURIComponent(row.id)}` }, row.title || row.id) },
+              { key: 'title', title: T('label.session'), render: row => h(Link, { to: `session/${encodeURIComponent(row.id)}` }, row.title || row.id) },
               { key: 'project', title: T('label.project') },
-              { key: 'turns', title: '轮次' },
+              { key: 'turns', title: T('label.turns') },
               { key: 'loads', title: T('label.loads') },
               { key: 'failures', title: T('label.failures') },
               { key: 'messages', title: T('label.catalogMessages'), render: row => fmt(row.catalogMessages) },
@@ -679,10 +760,10 @@ window.__ModuleLoader__.load({
                 key: 'capture',
                 title: T('label.capture'),
                 // 采集覆盖是「从第几条事件开始记」的区间，不是布尔值：
-                // 中途开始采集的会话，早期实例仍属于「当时未安装插件」。
+                // 中途开始采集的会话，早期实例仍属于「当时未采集」。
                 render: row => h(Evidence, { value: row.captureEvidence }),
               },
-              { key: 'origin', title: T('label.sources'), render: row => (row.origin === 'subagent' ? h(Badge, { kind: 'info', text: T('badge.subagent') }) : '主会话') },
+              { key: 'origin', title: T('label.sources'), render: row => (row.origin === 'subagent' ? h(Badge, { kind: 'info', text: T('badge.subagent') }) : T('badge.mainSession')) },
             ],
             rows,
           }))
@@ -707,11 +788,11 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsi-head' },
           h('h2', null, summary.title || record.session?.title || id),
           record.origin === 'subagent' ? h(Badge, { kind: 'info', text: T('badge.subagent') }) : null),
-        h('p', { className: 'dsi-muted' }, `${record.session?.cwd || '未命名项目'} · ${fmtTime(record.session?.createdAt)}`),
+        h('p', { className: 'dsi-muted' }, `${record.session?.cwd || T('state.unnamedProject')} · ${fmtTime(record.session?.createdAt)}`),
         data.notice ? h('p', { className: 'dsi-notice' }, data.notice) : null,
         h('p', { className: 'dsi-summary' }, data.sentences?.session || ''),
         h('div', { className: 'dsi-kpis' },
-          h(Kpi, { label: '轮次', value: record.counts?.turns }),
+          h(Kpi, { label: T('label.turns'), value: record.counts?.turns }),
           h(Kpi, { label: T('label.loads'), value: record.counts?.loads }),
           h(Kpi, { label: T('label.userLoads'), value: record.counts?.userLoads }),
           h(Kpi, { label: T('label.failures'), value: record.counts?.failures }),
@@ -736,7 +817,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'dsi-timeline__type' }, entry.type),
             h('span', { className: 'dsi-timeline__label' }, entry.label || ''))))),
         (record.blanks && record.blanks.length > 0)
-          ? h(Card, { title: T('label.blanks') }, h(List, { items: record.blanks.map(blank => `第 ${fmt(blank.fromTurn)}–${fmt(blank.toTurn)} 轮 · #${fmt(blank.fromSeq)} → #${fmt(blank.toSeq)}`) }))
+          ? h(Card, { title: T('label.blanks') }, h(List, { items: record.blanks.map(blank => `${T('label.turnsUnit')} ${fmt(blank.fromTurn)}–${fmt(blank.toTurn)} · #${fmt(blank.fromSeq)} → #${fmt(blank.toSeq)}`) }))
           : null,
         h('div', { className: 'dsi-row' },
           h('button', { className: 'dsi-btn', onClick: () => props.onOpenSession(id) }, T('action.openSession')),
@@ -752,7 +833,7 @@ window.__ModuleLoader__.load({
     // 而「来源 user-dsh」是从路径前缀推的，只能算推定。段标题右侧那个档位是
     // 这一段的总体说明，真正的判据在每一行右边。
     //
-    // `data.notice` 非空时（历史会话，插件安装之前）页面顶部要挂一条说明：
+    // `data.notice` 非空时（历史会话，没有旁路采集文件）页面顶部要挂一条说明：
     // 有些格子不是「没有」，是「当时没人记」。
     function InstanceView(props) {
       const sessionId = props.route.session
@@ -773,14 +854,14 @@ window.__ModuleLoader__.load({
           extra: h(Evidence, { value: section.evidence }),
         }, h(Table, {
           columns: [
-            { key: 'key', title: '项' },
-            { key: 'value', title: '值', render: row => fmt(row.value) },
+            { key: 'key', title: T('label.item') },
+            { key: 'value', title: T('label.value'), render: row => fmt(row.value) },
             { key: 'evidence', title: T('label.tier'), render: row => h(Evidence, { value: row.evidence }) },
           ],
           rows: section.rows || [],
         }))),
         (data.evidence || []).length > 0
-          ? h(Card, { title: '这一页的数字怎么来的' },
+          ? h(Card, { title: T('label.howNumbers') },
             h(List, { items: (data.evidence || []).map(item => h('span', null, h(Evidence, { value: item.evidence }), ` ${item.text}`)) }))
           : null,
         h('div', { className: 'dsi-row' },
@@ -801,11 +882,11 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsi-settings__row' },
           h('span', null, T('settings.capture')),
           h('span', null, capture.enabled ? T('settings.on') : T('settings.off')),
-          h('span', { className: 'dsi-muted' }, `已写 ${fmt(capture.lines)} 行 / ${fmt(capture.sessions)} 个会话`)),
+          h('span', { className: 'dsi-muted' }, `${T('state.captureWritten')} ${fmt(capture.lines)} ${T('label.lines')} / ${fmt(capture.sessions)} ${T('label.sessions')}`)),
         h('div', { className: 'dsi-settings__row' },
-          h('span', null, '索引状态'),
-          h('span', null, index.state || '不可获得'),
-          h('span', { className: 'dsi-muted' }, `已索引 ${fmt(index.indexed)} 个会话`)),
+          h('span', null, T('label.indexState')),
+          h('span', null, index.state || T('evidence.reason.unavailable')),
+          h('span', { className: 'dsi-muted' }, `${T('state.indexed')} ${fmt(index.indexed)} ${T('label.sessions')}`)),
         h('p', { className: 'dsi-muted' }, T('settings.note')))
     }
 
@@ -879,7 +960,7 @@ window.__ModuleLoader__.load({
             className: `dsi-nav__item${current === key || (key === 'skills' && current === 'skill') || (key === 'sessions' && current === 'session') || (key === 'sessions' && current === 'instance') ? ' dsi-nav__item--active' : ''}`,
             href: `#/${key}`,
             onClick: event => { if (event && event.preventDefault) event.preventDefault(); navigate(`/${key}`) },
-          }, key === 'overview' ? '总览' : key === 'skills' ? '技能' : '会话'))),
+          }, key === 'overview' ? T('nav.overview') : key === 'skills' ? T('nav.skills') : T('nav.sessions')))),
         showSettings ? h(Settings, { status }) : null,
         job && job.state === 'running' ? h('div', { className: 'dsi-progress' }, `${T('state.indexing')} ${fmt(job.done)}/${fmt(job.total)}`) : null,
         h('main', { className: 'dsi-main' },
@@ -1680,10 +1761,19 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
   font-size: 12.5px;
   color: var(--dsi-ink);
 }
-.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(3)::before { content: "轮次 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
-.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(4)::before { content: "加载 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
-.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(5)::before { content: "失败 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
-.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(6)::before { content: "目录消息 "; font-family: var(--dsi-font-body); font-size: 8px; letter-spacing: .1em; color: var(--dsi-ink-3); }
+/* 卡片模式每一行都堆成一块，字段名必须跟着数字走，否则第 7、8 列只剩裸数字。
+   标签直接取表头的文字（td 的 data-label），不再逐个 nth-child 写死中文：
+   这样漏一列不会悄悄发生，切语言时标签也自动跟着表头变。 */
+.dsi-view--sessions > .dsi-table > tbody > tr > td::before {
+  content: attr(data-label) " ";
+  font-family: var(--dsi-font-body);
+  font-size: 8px;
+  letter-spacing: .1em;
+  color: var(--dsi-ink-3);
+}
+/* 第 1、2 列是卡片的标题与项目名，自己带语义，不再加字段名。 */
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(1)::before,
+.dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(2)::before { content: none; }
 .dsi-view--sessions > .dsi-table > tbody > tr > td:nth-child(7) {
   grid-column: 1 / -1;
   margin-top: 2px;

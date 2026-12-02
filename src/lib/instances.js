@@ -32,19 +32,17 @@ function dedupe(list) {
  * 实例计数：所有调用分类的唯一来源。
  *
  * `loads` 只数模型触发的 `skill` 工具调用；用户显式 `/name` 走 `userLoads`。
- * `completed` 是「有明确成败」的实例数，失败率的分母；`pending` 没有结果，
- * 既不算成功也不算失败。
+ * `completed` 是「有明确成败」的实例数，失败率的分母；没有结果的事件
+ * 既不算成功也不算失败，也不单独计数（没有界面读它）。
  */
 export function countInstances(instances = []) {
   return {
     loads: instances.filter(row => row.trigger?.kind !== 'user').length,
     userLoads: instances.filter(row => row.trigger?.kind === 'user').length,
     completed: instances.filter(row => typeof row.load?.ok === 'boolean').length,
-    pending: instances.filter(row => row.load?.ok == null).length,
     failures: instances.filter(row => row.load?.ok === false).length,
     duplicates: instances.filter(row => row.repeat === true).length,
     outsideCatalogLoads: instances.filter(row => row.catalog?.status === 'outside-catalog').length,
-    unobservableCatalogLoads: instances.filter(row => row.catalog?.status === 'unobservable').length,
   }
 }
 
@@ -159,7 +157,6 @@ export function buildInstances(input) {
         window: { fromSeq: startSeq, toSeq: endSeq },
         nextAssistantSeq: nextAssistant?.seq ?? null,
         assistantExcerpt: nextAssistant ? excerpt(nextAssistant.text, 240) : '',
-        assistantChars: assistantAfter.reduce((a, x) => a + x.text.length, 0),
         toolsAfter,
         files: dedupe(filesAfter),
         carryOver: [],

@@ -1,9 +1,9 @@
 /**
- * 「当时未安装插件」语义的单测（m01394 原则）。
+ * 「当时未采集」语义的单测（m01394 原则）。
  *
  * 三件必须分开的事：
  *   1. 日志里根本没有这类事件        → 不可观察（missing:unobservable）
- *   2. 日志里有事件、细节只在宿主内存 → 当时未安装插件（missing:not-captured）
+ *   2. 日志里有事件、细节只在宿主内存 → 当时未采集（missing:not-captured）
  *   3. 采集开着却没记到              → 不可获得（missing:unavailable）
  *
  * 接口只输出这三个稳定代码，中文文案由客户端决定——以前接口直接把中文
@@ -65,8 +65,8 @@ test('captureNotice：只对历史会话给说明，装了插件的不打扰', (
   assert.equal(captureNotice(true), null)
   const notice = captureNotice(false)
   assert.equal(typeof notice, 'string')
-  assert.match(notice, /插件安装之前/)
-  assert.match(notice, /当时未安装插件/)
+  assert.match(notice, /没有旁路采集文件/)
+  assert.match(notice, /当时未采集/)
 })
 
 test('captureNotice 的文案不含因果禁词', () => {
@@ -75,7 +75,7 @@ test('captureNotice 的文案不含因果禁词', () => {
   assert.deepEqual(banned.exec(captureNotice(false)), null)
 })
 
-test('历史会话的实例页：每行带稳定证据代码，采集专属字段说「当时未安装插件」', async (t) => {
+test('历史会话的实例页：每行带稳定证据代码，采集专属字段说「当时未采集」', async (t) => {
   const host = await boot({ root: '.tmp/unit-notice-history' })
   t.after(() => host.handle.stop())
   const session = (await call(host.handle, { url: `${API_PREFIX}/session?id=${host.sessionId}` })).json
@@ -83,8 +83,7 @@ test('历史会话的实例页：每行带稳定证据代码，采集专属字�
   const view = (await call(host.handle, { url: `${API_PREFIX}/instance?session=${host.sessionId}&id=${instanceId}` })).json
 
   // 这个会话没有采集文件（合成日志只有会话日志）
-  assert.equal(view.captured, false)
-  assert.match(view.notice, /插件安装之前/)
+  assert.match(view.notice, /没有旁路采集文件/)
   assert.equal(evidenceKey(view.capture.evidence), 'missing:not-captured')
 
   // 每一段、每一行都要能自证证据代码，不能只在段标题上写一次
@@ -97,12 +96,12 @@ test('历史会话的实例页：每行带稳定证据代码，采集专属字�
 
   const impact = view.sections.find((section) => section.key === 'impact')
   const filesRow = impact.rows.find((row) => row.key === '后续文件')
-  assert.equal(filesRow.value, NOT_CAPTURED, '历史会话的后续文件必须说「当时未安装插件」')
+  assert.equal(filesRow.value, NOT_CAPTURED, '历史会话的后续文件必须说「当时未采集」')
   assert.equal(evidenceKey(filesRow.evidence), 'missing:not-captured')
 
   const moment = view.sections.find((section) => section.key === 'moment')
   const planRow = moment.rows.find((row) => row.key === '计划模式')
-  assert.match(planRow.value, /当时未安装插件/)
+  assert.match(planRow.value, /当时未采集/)
 
   // 来源：合成日志里的路径是 C:/skills/alpha，能推出 project 之外的 custom，
   // 推出来的必须标 inference/path 而不是 fact/capture。

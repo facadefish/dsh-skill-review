@@ -79,12 +79,8 @@ test('sessionRow：标题兜底、能力标记、重复与无活动计数', () =
   assert.equal(rowView.userLoads, 0)
   assert.equal(rowView.failures, 0)
   assert.equal(rowView.duplicates, 0)
-  assert.equal(rowView.noActivity, 0)
-  assert.equal(rowView.pending, 0)
   assert.equal(rowView.updatedAt, record.revision.mtimeMs)
   assert.equal(rowView.turns, 1)
-  assert.equal(rowView.steps, 1)
-  assert.equal(rowView.captured, true)
   assert.deepEqual(rowView.capture, { fromSeq: 1, toSeq: 99, since: 100 })
   // 任务类型/阶段这类启发式分类已删除：行里不该再出现猜出来的结论。
   assert.equal(rowView.taskType, undefined)
@@ -108,25 +104,22 @@ test('buildManifest：曝光/触发/注入字符与未触发技能', () => {
   record.capture = { coverage: { fromSeq: 1, toSeq: 99, since: 100 } }
   const manifest = buildManifest([record], { builtAt: 123, registry })
 
-  assert.equal(manifest.schemaVersion, 4)
+  assert.equal(manifest.schemaVersion, 5)
   assert.equal(manifest.builtAt, 123)
   assert.equal(manifest.captureSince, 100)
   assert.equal(manifest.registryHash, 'reg-hash')
   assert.equal(manifest.sessions.length, 1)
-  assert.equal(manifest.sessions[0].captured, true)
+  assert.equal(manifest.sessions[0].capture.fromSeq, 1)
 
   const alpha = manifest.skills.find(skill => skill.name === 'alpha')
   assert.ok(alpha)
   assert.equal(alpha.exposures, 1)
-  assert.equal(alpha.catalogExposures, 1)
   assert.equal(alpha.sessions, 1)
   assert.equal(alpha.loads, 1)
   assert.equal(alpha.failures, 0)
-  assert.equal(alpha.triggered, true)
   assert.equal(alpha.description, 'A 技能')
   assert.equal(alpha.source, 'project-dsh')
   assert.equal(alpha.provider, 'filesystem')
-  assert.deepEqual(alpha.versions, [sha256(BODY)])
   assert.equal(alpha.charsAvg, skillText('alpha', BODY).length)
 
   const gamma = manifest.skills.find(skill => skill.name === 'gamma')
@@ -134,7 +127,6 @@ test('buildManifest：曝光/触发/注入字符与未触发技能', () => {
   assert.equal(gamma.exposures, 1)
   assert.equal(gamma.sessions, 0)
   assert.equal(gamma.loads, 0)
-  assert.equal(gamma.triggered, false)
   assert.equal(gamma.source, 'bundled')
 
   assert.deepEqual(manifest.totals, {
@@ -210,7 +202,7 @@ test('mergeCapture：采集补字段、补缺失调用、哈希冲突记 note', 
   assert.equal(beta.load.tier, 'capture')
   assert.equal(beta.activity, 'pending')
   assert.ok(beta.notes.includes('仅采集记录（日志里没有这次调用）'))
-  assert.equal(merged.counts.instances, 2)
+  assert.equal(merged.instances.length, 2)
   assert.equal(merged.counts.loads, 2)
   assert.equal(merged.counts.catalogMessages, 1)
 
@@ -229,11 +221,9 @@ test('失败率只使用已完成实例，目录外调用不进入目录触发�
     loads: 2,
     userLoads: 1,
     completed: 2,
-    pending: 1,
     failures: 1,
     duplicates: 0,
     outsideCatalogLoads: 2,
-    unobservableCatalogLoads: 0,
   })
   assert.deepEqual(failureRate(instances), { numerator: 1, denominator: 2, value: 0.5 })
   assert.equal(failureRate([]), null)
@@ -261,7 +251,7 @@ test('目录建立前的用户调用不进入目录触发会话', () => {
 
   const manifest = buildManifest([record], { builtAt: 1 })
   const alpha = manifest.skills.find(skill => skill.name === 'alpha')
-  assert.equal(alpha.exposureSessions, 1)
+  assert.equal(alpha.exposures, 1)
   assert.equal(alpha.inCatalogTriggeredSessions, 0)
   assert.equal(alpha.outsideCatalogLoads, 1)
   assert.equal(manifest.sessions[0].outsideCatalogLoads, 1)
@@ -271,7 +261,7 @@ test('目录内调用计入目录触发会话', () => {
   const record = analyzeSession(HEADER, events())
   const manifest = buildManifest([record], { builtAt: 1 })
   const alpha = manifest.skills.find(skill => skill.name === 'alpha')
-  assert.equal(alpha.exposureSessions, 1)
+  assert.equal(alpha.exposures, 1)
   assert.equal(alpha.inCatalogTriggeredSessions, 1)
   assert.equal(alpha.outsideCatalogLoads, 0)
 })

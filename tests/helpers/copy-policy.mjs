@@ -41,7 +41,7 @@ export function pct(numerator, denominator) {
  * 采集专属字段的取值规则。
  * @param {boolean} captured 该会话是否落在采集覆盖范围内
  * @param {unknown} value    实际取到的值
- * @returns {string} 有值给值；采集没覆盖给「当时未安装插件」；覆盖了但没取到给「不可获得」
+ * @returns {string} 有值给值；采集没覆盖给「当时未采集」；覆盖了但没取到给「不可获得」
  */
 export function captureOnly(captured, value) {
   if (value != null && value !== '') return String(value)

@@ -1,4 +1,22 @@
 /**
+ * 会话计数的字段集合（全 0 的占位形状）。索引器给「还没解析过的会话」留空行、
+ * 测试断言字段集合时都用它。字段集合以它为准：解析返回的字面量与索引器的
+ * 占位都由用例对齐，加字段时不会漏掉某一处。
+ */
+export const EMPTY_COUNTS = Object.freeze({
+  events: 0,
+  turns: 0,
+  catalogMessages: 0,
+  catalogChars: 0,
+  loads: 0,
+  userLoads: 0,
+  completed: 0,
+  failures: 0,
+  duplicates: 0,
+  outsideCatalogLoads: 0,
+})
+
+/**
  * 日志事件 → 会话事实。纯函数，零宿主依赖：喂 `{header, events}`，拿一个
  * 自包含的会话记录，可以单独在 node 里跑（`test/verify-real.mjs` 就是这么做的）。
  *
@@ -8,7 +26,7 @@
  *
  * @module lib/parse
  */
-import { catalogDigest, republishCount } from './catalog.js'
+import { catalogDigest } from './catalog.js'
 import {
   buildInstances,
   buildTimeline,
@@ -116,14 +134,15 @@ export function analyzeSession(header, events, meta = {}) {
   const results = []
   const compactions = []
   const workspace = []
+  // 计划模式 / 待办 / 助手文本 / 用户消息只用于给实例拍「当时」的快照
+  // （见 instances.js 的 moment / impact），拍完就不再有消费者：
+  // 整条事件线落盘等于把同一事实存两遍，所以它们不进返回值。
   const plans = []
   const todoWrites = []
   const assistant = []
-  const modelSelections = []
-  const titleEvents = []
   const users = []
+  const titleEvents = []
   let turnStarts = 0
-  let stepStarts = 0
   let lastTime = header?.createdAt ?? null
   const turns = new Map()
 
@@ -141,7 +160,6 @@ export function analyzeSession(header, events, meta = {}) {
       const turn = turnOf(event)
       if (turn !== null) turns.set(turn, { turn, startSeq: event.seq, startTime: event.time, endSeq: null, endTime: null, steps: 0, skills: [] })
     } else if (type === 'step/start') {
-      stepStarts += 1
       const turn = turnOf(event)
       if (turn !== null) {
         const row = turns.get(turn) ?? { turn, startSeq: event.seq, startTime: event.time, endSeq: null, endTime: null, steps: 0, skills: [] }
@@ -303,8 +321,6 @@ export function analyzeSession(header, events, meta = {}) {
         added: event.data?.added ?? null,
         deleted: event.data?.deleted ?? null,
       })
-    } else if (type === 'model/selection') {
-      modelSelections.push({ seq: event.seq, time: event.time, provider: event.data?.provider ?? null, model: event.data?.model ?? null })
     } else if (type === 'session/title') {
       const title = event.data?.title
       if (typeof title === 'string' && title.trim()) titleEvents.push({ seq: event.seq, time: event.time, title: title.trim(), source: event.data?.source ?? null })
@@ -327,10 +343,6 @@ export function analyzeSession(header, events, meta = {}) {
   const counts = countInstances(instances)
 
   const title = titleEvents.length > 0 ? titleEvents[titleEvents.length - 1].title : null
-  const firstUserText = users.length > 0 ? users[0].text : (invocations[0]?.text ?? '')
-  const lastUserText = users.length > 0 ? users[users.length - 1].text : ''
-
-  const republish = republishCount(catalogs)
   const turnList = [...turns.values()].sort((a, b) => (a.turn ?? 0) - (b.turn ?? 0))
   const blanks = blankRanges(turnList, instances)
   const timeline = buildTimeline({ catalogs, invocations, loads, results, compactions, workspace, instances })
@@ -360,20 +372,14 @@ export function analyzeSession(header, events, meta = {}) {
     counts: {
       events: events.filter(e => e && e.type !== 'session').length,
       turns: turnStarts,
-      steps: stepStarts,
       catalogMessages: catalogs.length,
-      republish,
       catalogChars,
       loads: counts.loads,
       userLoads: counts.userLoads,
       completed: counts.completed,
-      pending: counts.pending,
       failures: counts.failures,
       duplicates: counts.duplicates,
       outsideCatalogLoads: counts.outsideCatalogLoads,
-      unobservableCatalogLoads: counts.unobservableCatalogLoads,
-      results: results.length,
-      instances: instances.length,
     },
     catalogs,
     invocations,
@@ -385,26 +391,5 @@ export function analyzeSession(header, events, meta = {}) {
     blanks,
     compactions,
     workspace,
-    plans,
-    todoWrites,
-    assistant: assistant.map(a => ({ seq: a.seq, turn: a.turn, step: a.step, chars: a.text.length, usage: a.usage })),
-    modelSelections,
-    titles: titleEvents,
-    users: users.map(u => ({ seq: u.seq, time: u.time, turn: u.turn, chars: u.text.length, excerpt: excerpt(u.text, 240) })),
-    firstUserText: excerpt(firstUserText, 400),
-    lastUserText: excerpt(lastUserText, 400),
-    tools: toolHistogram(events),
   }
-}
-
-/** 工具名直方图（任务类型推断的输入）。 */
-export function toolHistogram(events) {
-  const hist = {}
-  for (const event of events) {
-    if (event?.type !== 'tool/call') continue
-    const name = event.data?.name
-    if (typeof name !== 'string' || name.length === 0) continue
-    hist[name] = (hist[name] ?? 0) + 1
-  }
-  return hist
 }

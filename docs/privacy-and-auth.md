@@ -9,12 +9,12 @@
 | 会话事件 | 是 | `session/event` 的增量子集，追加到 `<dataDir>/events/` |
 | 技能目录文本 | 是（截断） | 用于计算目录哈希与 `catalogChars` |
 | 技能调用参数 | 是（截断） | 用于显示加载了什么、字符数 |
-| 用户消息 | 仅首/末条摘要 | `firstUserText` / `lastUserText` 用于会话识别 |
+| 用户消息 | 是（截断 400 字） | 触发实例记 `trigger.userSeq`，并把**截断到 400 字**的前一条用户消息存进实例快照（`moment.userText`），实例页据此显示「前一条用户消息」；不保存完整对话 |
 | 文件路径（workspace 改动） | 仅文件名列表 | 只在安装插件之后的新会话可得 |
-| 模型回复正文 | 否 | 只记 token 估算与选择 |
+| 模型回复正文 | 是（截断 400 / 240 字） | 实例快照里的 `moment.assistantText`（400 字）与 `impact.assistantExcerpt`（240 字）会随 `sessions/<id>.json` 落盘，实例页显示「前一条助手文本」与后续反应；不保存完整回复 |
 | 网络请求 | 否 | 插件不发起任何外部请求 |
 
-所有存储都在 `<dshHome>/skill-review/` 下；除用户主动运行 `node scan-skills.mjs` 或启用 AI 摘要外，数据不会离开本机。
+所有存储都在 `<dshHome>/skill-review/` 下；除用户主动运行 `node scan-skills.mjs` 外，数据不会离开本机（插件不调用任何模型、不发起外部请求）。
 
 ## 2. 鉴权矩阵
 

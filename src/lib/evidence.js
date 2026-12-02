@@ -46,7 +46,7 @@ export const missing = reason => {
 
 /**
  * 采集覆盖 → 证据。覆盖完整才算采集事实；覆盖不到或超出覆盖区间的，
- * 是「当时未安装插件」与「这一段时间不可获得」两种不同的沉默。
+ * 是「当时未采集」与「这一段时间不可获得」两种不同的沉默。
  */
 export function coverageEvidence(coverage) {
   if (coverage === 'captured') return fact('capture')

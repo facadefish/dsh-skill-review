@@ -66,7 +66,7 @@ test('四个模板句都不含禁词，缺值走显式占位', () => {
   const texts = [
     overviewSummary({ sessions: 48, skills: 84, triggers: 22, loads: 32, failures: 0 }),
     overviewSummary({}),
-    profileSummary({ exposureSessions: 3, triggeredSessions: 2, loads: 2, failures: 0 }),
+    profileSummary({ exposures: 3, sessions: 2, loads: 2, failures: 0 }),
     profileSummary({}),
     sessionSummary({ turns: 12, skills: 3, loads: 4, failures: 1 }),
     sessionSummary({}),
@@ -81,7 +81,7 @@ test('四个模板句都不含禁词，缺值走显式占位', () => {
   )
   assert.equal(overviewSummary({}), '不可获得 个会话、不可获得 个技能出现候选目录；触发 不可获得 次、加载 不可获得 次（失败 不可获得 次）。')
   assert.equal(
-    profileSummary({ exposureSessions: 3, triggeredSessions: 2, loads: 2, failures: 0 }),
+    profileSummary({ exposures: 3, sessions: 2, loads: 2, failures: 0 }),
     '在 3 个会话曝光，2 个会话触发；加载 2 次，失败 0 次。',
   )
   assert.equal(sessionSummary({ turns: 12, skills: 3, loads: 4, failures: 1 }), '本会话共 12 轮，3 个技能被加载 4 次（失败 1 次）。')

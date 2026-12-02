@@ -7,6 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  EMPTY_COUNTS,
   analyzeSession,
   deriveSource,
   interpretSkillArguments,
@@ -159,12 +160,9 @@ test('analyzeSession 计数与实例形状（含失败口径）', () => {
 
   assert.equal(record.counts.events, 15)
   assert.equal(record.counts.turns, 2)
-  assert.equal(record.counts.steps, 1)
   assert.equal(record.counts.catalogMessages, 1)
-  assert.equal(record.counts.republish, 0)
   assert.equal(record.counts.loads, 2)
   assert.equal(record.counts.userLoads, 0)
-  assert.equal(record.counts.instances, 2)
   // 非 skill 调用的错误不进入本产品的观测面（与扫描器一致）
   assert.equal(record.counts.failures, 1)
   assert.equal(record.counts.catalogChars, '<skill_catalog>\n- alpha: A 技能\n- beta: B 技能\n</skill_catalog>'.length)
@@ -328,7 +326,9 @@ test('decodeZstdFrames：压缩载荷里出现假魔数也不重复解出内容'
   assert.equal(decoded.text.split('"seq":9').length - 1, 1, '内层内容只出现一次')
 })
 
-test('运行时上下文提醒不计入用户消息', () => {
+test('运行时上下文提醒不会被当成触发技能的那条用户消息', () => {
+  // 用户消息本身不再落盘，但「哪条才是真正的用户输入」仍然决定实例的「当时」：
+  // 宿主注入的 runtime-context 必须被排除，否则实例页会把提醒正文当成用户诉求。
   const events = [
     row(1, 'turn/start', { turn: 1 }),
     row(2, 'user/message', {
@@ -343,10 +343,29 @@ test('运行时上下文提醒不计入用户消息', () => {
       source: { kind: 'user' },
       content: [{ type: 'text', text: '真正的问题' }],
     }),
-    row(4, 'turn/end', { turn: 1 }),
+    row(4, 'tool/call', { turn: 1, step: 1, name: 'skill', arguments: '{"name":"alpha"}' }),
+    row(5, 'tool/result', { turn: 1, step: 1, ok: true, content: '<skill>正文</skill>' }),
+    row(6, 'turn/end', { turn: 1 }),
   ]
   const record = analyzeSession(HEADER, events)
-  assert.equal(record.users.length, 1)
-  assert.equal(record.users[0].seq, 3)
-  assert.equal(record.firstUserText, '真正的问题')
+  assert.equal(record.instances.length, 1)
+  assert.equal(record.instances[0].trigger.userSeq, 3)
+  assert.equal(record.instances[0].moment.userText, '真正的问题')
+})
+
+test('counts 的字段集合就是 EMPTY_COUNTS 那十个，不多不少', () => {
+  // 索引器给「还没解析过的会话」留空行时直接用 EMPTY_COUNTS 展开。这个用例
+  // 保证解析结果和那份占位不会各走各的：刷新前后同一个会话的字段集合必须一样，
+  // 否则客户端会读到 undefined（曾经就因为加字段漏改占位踩过一次）。
+  const events = [
+    row(1, 'turn/start', { turn: 1 }),
+    row(2, 'user/message', { turn: 1, step: 1, source: { kind: 'user' }, content: [{ type: 'text', text: '问题' }] }),
+    row(3, 'turn/end', { turn: 1 }),
+  ]
+  const record = analyzeSession(HEADER, events)
+  assert.deepEqual(Object.keys(record.counts).sort(), Object.keys(EMPTY_COUNTS).sort())
+  // 占位是冻结对象，展开后是普通副本，改副本不会污染原件。
+  const copy = { ...EMPTY_COUNTS }
+  copy.turns = 3
+  assert.equal(EMPTY_COUNTS.turns, 0)
 })

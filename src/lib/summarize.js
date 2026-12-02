@@ -29,11 +29,11 @@ export const UNOBSERVABLE = '不可观察'
  *
  * 所以措辞必须区分：
  *   - 日志里就没有这种事件 → 不可观察（例如模型读完技能后怎么想的）
- *   - 日志里有事件、但细节只在内存里 → 当时未安装插件
+ *   - 日志里有事件、但细节只在内存里 → 当时未采集（会话没有旁路采集文件）
  *   - 采集开着、这一次却没记到 → 不可获得
  * 混成一句「不可获得」会让用户以为是 bug。
  */
-export const NOT_CAPTURED = '当时未安装插件'
+export const NOT_CAPTURED = '当时未采集'
 
 /**
  * 页面顶部的一句说明。历史会话要明说，而不是让用户自己猜。
@@ -42,7 +42,7 @@ export const NOT_CAPTURED = '当时未安装插件'
  */
 export function captureNotice(captured) {
   if (captured) return null
-  return '本会话发生在插件安装之前：只有旁路采集才能拿到的字段（例如改动文件清单）显示为「当时未安装插件」。'
+  return '本会话没有旁路采集文件：只有旁路采集才能拿到的字段（例如改动文件清单）显示为「当时未采集」。'
 }
 
 /** 概览一句话：会话/技能/触发/加载/失败。 */
@@ -57,7 +57,7 @@ export function overviewSummary(m) {
 
 /** 单 skill 画像一句话。 */
 export function profileSummary(p) {
-  return `在 ${num(p?.exposureSessions)} 个会话曝光，${num(p?.triggeredSessions)} 个会话触发；加载 ${num(p?.loads)} 次，失败 ${num(p?.failures)} 次。`
+  return `在 ${num(p?.exposures)} 个会话曝光，${num(p?.sessions)} 个会话触发；加载 ${num(p?.loads)} 次，失败 ${num(p?.failures)} 次。`
 }
 
 /** 单会话一句话。 */

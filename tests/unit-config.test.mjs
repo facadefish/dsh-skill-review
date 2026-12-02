@@ -13,7 +13,7 @@ const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.ur
 test('PLC 身份与默认值就这几个', () => {
   assert.equal(PLUGIN_ID, 'dsh-skill-review')
   assert.equal(PLUGIN_VERSION, '0.3.0')
-  assert.equal(SCHEMA_VERSION, 4)
+  assert.equal(SCHEMA_VERSION, 5)
   assert.deepEqual(DEFAULTS.capture, { enabled: true })
   // 观察器没有 AI 配置：删掉一个从没接通的开关，比留着一个假开关更诚实。
   assert.equal('ai' in DEFAULTS, false)
@@ -108,7 +108,7 @@ test('layout 是数据目录内的固定六处', () => {
 
 test('0.3.0 只保留观察器配置和单宿主范围', () => {
   const config = normalizeConfig({}, { env: {}, home: '/home/example', cwd: '/work' })
-  assert.equal(SCHEMA_VERSION, 4)
+  assert.equal(SCHEMA_VERSION, 5)
   assert.equal('ai' in config, false)
   assert.equal('cacheAi' in layout(config.dataDir), false)
   assert.equal(pkg.version, '0.3.0')

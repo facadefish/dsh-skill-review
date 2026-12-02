@@ -90,15 +90,15 @@ test('overview 与 skills 使用相同失败率和目录触发率', async (t) =>
   assert.equal(overview.kpis.loads, sumLoads)
 })
 
-test('overview 的 republish 按目录哈希变化算，不按消息条数', async (t) => {
+test('overview 的目录版本数按目录哈希变化算，不按消息条数', async (t) => {
   // 设计文档 observer-facts-design.md:74 的口径：
-  // republish = 首个目录之后，相邻目录哈希发生变化的事件数；相同哈希不计。
+  // 目录版本数 = 首个目录之后，相邻目录哈希发生变化的事件数 + 1；相同哈希不计。
   // 这条必须在 API 层验，因为「按条数」和「按哈希」在单测里都能自证，
   // 只有走过 parse → record → metrics → views 的完整链路才分得清。
   const host = await boot({ root: '.tmp/unit-api-republish' })
   t.after(() => host.handle.stop())
 
-  // 同一份目录内容重发两次：两条消息、一个哈希 → republish 必须是 0。
+  // 同一份目录内容重发两次：两条消息、一个哈希 → 版本数必须是 1。
   writeCatalogLog(host.logFile, host.sessionId, [
     ['alpha', '示例技能：写文档'],
     ['beta', '示例技能：看图'],
@@ -110,9 +110,11 @@ test('overview 的 republish 按目录哈希变化算，不按消息条数', asy
   await host.handle.indexer.waitForIdle()
   const sameHash = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
   assert.equal(sameHash.kpis.catalogMessages, 2, '两条目录消息都要数进 catalogMessages')
-  assert.equal(sameHash.kpis.republish, 0, '同哈希重发不算重发')
+  const sameHashRow = (await call(host.handle, { url: `${API_PREFIX}/sessions` })).json.rows
+    .find(row => row.id === host.sessionId)
+  assert.equal(sameHashRow.catalogRevisions, 1, '同哈希重发不算新版本')
 
-  // 换成真正不同的内容：相邻哈希变了 → republish 必须是 1。
+  // 换成真正不同的内容：相邻哈希变了 → 版本数必须是 2。
   writeCatalogLog(host.logFile, host.sessionId, [
     ['alpha', '示例技能：写文档'],
     ['beta', '示例技能：看图'],
@@ -124,10 +126,12 @@ test('overview 的 republish 按目录哈希变化算，不按消息条数', asy
   await host.handle.indexer.waitForIdle()
   const diffHash = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
   assert.equal(diffHash.kpis.catalogMessages, 2)
-  assert.equal(diffHash.kpis.republish, 1, '相邻哈希变化才算一次重发')
+  const diffHashRow = (await call(host.handle, { url: `${API_PREFIX}/sessions` })).json.rows
+    .find(row => row.id === host.sessionId)
+  assert.equal(diffHashRow.catalogRevisions, 2, '相邻哈希变化才算新版本')
 })
 
-test('有采集行时 republish 仍按哈希，不被采集条数覆盖', async (t) => {
+test('有采集行时目录版本数仍按哈希，不被采集条数覆盖', async (t) => {
   // mergeCapture() 会用采集行重算 counts；旧实现在那里按 row.update 计数，
   // 一旦这个会话有采集文件，就会把 parse 按哈希算出的 0 覆盖成「带 update 的条数」。
   // 这里专门造一份「采集行说目录重发过、但内容哈希没变」的数据。
@@ -141,7 +145,7 @@ test('有采集行时 republish 仍按哈希，不被采集条数覆盖', async 
   ])
   // 采集行：一条目录，带 update:true，但哈希与日志里的两条完全相同。
   // 旧实现在 mergeCapture() 里数「带 update 的条数」→ 会把这里算成 2；
-  // 按哈希算则整段只有一个版本，republish 必须是 0。
+  // 按哈希算则整段只有一个版本。
   const sameHash = catalogDigest([{ name: 'alpha', description: '示例技能：写文档' }])
   const captureDir = path.join(host.dataDir, 'capture')
   fs.mkdirSync(captureDir, { recursive: true })
@@ -153,12 +157,12 @@ test('有采集行时 republish 仍按哈希，不被采集条数覆盖', async 
 
   await host.handle.indexer.refresh({ mode: 'full' })
   await host.handle.indexer.waitForIdle()
-  const overview = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
   const session = (await call(host.handle, { url: `${API_PREFIX}/session?id=${host.sessionId}` })).json
+  const row = (await call(host.handle, { url: `${API_PREFIX}/sessions` })).json.rows
+    .find(item => item.id === host.sessionId)
 
   assert.equal(session.record.counts.catalogMessages, 3, '采集行应并入目录列表')
-  assert.equal(session.record.counts.republish, 0, '同哈希：采集行不能把它算成重发')
-  assert.equal(overview.kpis.republish, 0, '总览必须跟着同一口径')
+  assert.equal(row.catalogRevisions, 1, '合并采集行之后仍按哈希算版本，不按 update 条数')
 })
 
 /** 一条用户 `/alpha` 调用、没有模型加载的最小日志。 */
@@ -381,4 +385,59 @@ test('weekKey 取本地周一 00:00，非法输入不编造', () => {
   assert.equal(weekKey(new Date(2026, 0, 12, 0, 0, 0).getTime()), '2026-01-12')
   assert.equal(weekKey(Number.NaN), null)
   assert.equal(weekKey(undefined), null)
+})
+
+/**
+ * 一个会话、一份目录（含两个技能）、两条用户调用。
+ * 用来验证触发率的分子按会话去重：两个技能都触发，仍然只算一个会话。
+ */
+function writeTwoSkillLog(file, sessionId) {
+  const header = { type: 'session', version: 4, id: sessionId, createdAt: BASE, cwd: 'C:\\\\proj\\\\smoke', isSeeded: false }
+  const entries = [['alpha', '示例技能：写文档'], ['beta', '示例技能：看图']]
+  const lines = [
+    JSON.stringify(header),
+    JSON.stringify({ type: 'turn/start', seq: 1, time: BASE + 10, data: { turn: 1 } }),
+    JSON.stringify({
+      type: 'user/message',
+      seq: 2,
+      time: BASE + 20,
+      data: {
+        content: [{ type: 'text', text: entries.map(([name, description]) => `- ${name}: ${description}`).join('\n') }],
+        source: { kind: 'skill-catalog', form: 'table', entries: entries.map(([name, description]) => ({ name, description })) },
+      },
+    }),
+    JSON.stringify({
+      type: 'user/message',
+      seq: 3,
+      time: BASE + 30,
+      data: { content: [{ type: 'text', text: '/alpha 写一份说明' }], source: { kind: 'skill-invocation', name: 'alpha', form: 'slash' } },
+    }),
+    JSON.stringify({
+      type: 'user/message',
+      seq: 4,
+      time: BASE + 40,
+      data: { content: [{ type: 'text', text: '/beta 看图' }], source: { kind: 'skill-invocation', name: 'beta', form: 'slash' } },
+    }),
+    JSON.stringify({ type: 'turn/end', seq: 5, time: BASE + 50, data: { turn: 1 } }),
+  ]
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, zlib.zstdCompressSync(Buffer.from(`${lines.join('\n')}\n`, 'utf8')))
+}
+
+test('同一会话里两个技能都触发，触发率分子只算一个会话', async (t) => {
+  const host = await boot({ root: '.tmp/unit-api-trigger-rate' })
+  t.after(() => host.handle.stop())
+
+  writeTwoSkillLog(host.logFile, host.sessionId)
+  await host.handle.indexer.refresh({ mode: 'full' })
+  await host.handle.indexer.waitForIdle()
+
+  const overview = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
+  const rate = overview.kpis.triggerRate
+
+  // 旧口径：分子把 alpha、beta 各算一次 → 2 ÷ 1 = 200%。
+  assert.equal(rate.numerator, 1, '同一会话里的两个技能只能算一个会话')
+  assert.equal(rate.denominator, 1)
+  assert.equal(rate.value, 1)
+  assert.ok(rate.value <= 1, '触发率不可能超过 100%')
 })

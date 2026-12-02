@@ -6,9 +6,20 @@
 
 ### Fixed
 
+- 会话列表卡片模式的「目录版本」不再渲染成一个无标签的裸数字：字段名由表头通过 `data-label` 提供，漏一列不会再悄悄发生，切语言时标签也跟着表头走。
+- 总览触发率的分子改为按会话去重：以前「同一会话触发两个技能」被算两次，会出现 10 ÷ 8 = 125%；现在恒不超过 100%，与 `docs/architecture.md` §3 的规格一致。
+- 技能列表的「来源」列不再对加载过的技能说「未加载过，来源未记录」：加载过但没读到目录快照时显示「来源未记录」，只有确实没加载过才说「未加载过」。
+- 单技能页把「触发会话」拆成「目录内触发会话」与「触发会话（含目录外）」，与相邻的触发率同源；技能列表的同名列也标明「含目录外」。
+- 采集覆盖缺失时的文案由「当时未安装插件」改为「当时未采集」：采集覆盖只能证明「早于覆盖」，不能证明「没装插件」。
+- 客户端把渲染代码里的硬编码中文全部移进词表（表头、导航、空态、单位、占位符），中英各 98 键且两侧完全对齐。
 - 采集补进来的用户调用现在也会生成实例，`counts` 一律由 `countInstances()` 重算：以前采集过的会话里，`userLoads` 在记录里按 `invocations` 条数算、在清单行里按实例数算，同一个会话会显示两个值，页面上也看不到这次调用。
 
 ### Changed
+
+- 记录不再落盘整条 `plans` / `todoWrites` / `assistant` / `users` 事件线，也不再返回 `modelSelections` / `titles` / `firstUserText` / `lastUserText` / `tools`：前四类只用于给实例拍「当时」快照，整条落盘等于同一事实存两遍；后五类没有消费者。
+- `counts` 由 16 个字段收到 10 个：删 `steps`、`republish`、`pending`、`unobservableCatalogLoads`、`results`、`instances`（后两个是数组长度，纯派生）。
+- 清单行删 `captured`、`steps`、`pending`、`noActivity`、`pendingActivity`、`unobservableCatalogLoads`；技能行删 `exposureSessions`、`catalogExposures`、`injectionDuplicates`、`emptyContent`、`noActivity`、`versions`、`firstSeen`、`lastSeen`、`msAvg`、`triggered`（零消费者，或有同义字段）。
+- `SCHEMA_VERSION` 升到 5：记录形状变了，旧清单下次刷新全量重建，不做迁移。
 
 - `AGENTS.md` 恢复完整规则（仓库形态、必跑命令、七条不变量、隐私红线、改动边界、提交规范），并补上「同一事实只有一个字段名、一个公式、一处定义」。
 - 一概念一名：清单行上的 `catalog.messages` / `catalog.revisions` 拍平为 `catalogMessages` / `catalogRevisions`，记录层 `counts.catalogs` 改名 `counts.catalogMessages`；`counts2` 改名 `instanceCounts`；证据徽标类名 `dsi-tier` 改名 `dsi-evidence`。命名表见 `docs/architecture.md` §2.1。
@@ -19,6 +30,7 @@
 
 ### Removed
 
+- `counts.republish`：与 `catalogRevisions` 是同一个数的两种偏移（后者 = 前者 + 1），总览上的「重复发布」卡片与表格里的「目录版本」就是这一对。现在只留 `catalogRevisions`，需要「重发几次」时由 `catalogRevisions - 1` 推导。
 - 清单行上的 `caps` 字段（客户端零引用，只有测试断言它）。
 - 9 个死文案键（中英各 9 条）：`badge.capture` / `badge.compacted` / `badge.empty` / `badge.noActivity` / `label.badges` / `label.basis` / `label.chars` / `label.confidence` / `label.summary`。
 - `summarize.js` 的 `BANNED` / `scanBanned` / `assertNoBanned` / `pct` / `captureOnly` / `TIERS` 移到 `tests/helpers/copy-policy.mjs`：文案规则只在测试里跑，不随运行时发布。

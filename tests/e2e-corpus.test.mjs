@@ -46,23 +46,23 @@ after(() => {
 
 const expected = {
   'session-syn-0001': {
-    events: 8, turns: 2, steps: 0, catalogMessages: 2, republish: 1, catalogChars: 182,
-    loads: 1, userLoads: 0, failures: 0, results: 1, instances: 1,
+    events: 8, turns: 2, catalogMessages: 2, catalogChars: 182,
+    loads: 1, userLoads: 0, failures: 0,
     changes: 1, loadedOnlyInCatalog: ['alpha'], neverLoaded: ['beta', 'gamma'], loadNames: ['alpha'],
   },
   'session-syn-0002': {
-    events: 9, turns: 1, steps: 2, catalogMessages: 1, republish: 0, catalogChars: 72,
-    loads: 2, userLoads: 0, failures: 0, results: 2, instances: 2,
+    events: 9, turns: 1, catalogMessages: 1, catalogChars: 72,
+    loads: 2, userLoads: 0, failures: 0,
     changes: 0, loadedOnlyInCatalog: ['alpha'], neverLoaded: ['beta'], loadNames: ['alpha'],
   },
   'session-syn-0003': {
-    events: 6, turns: 1, steps: 1, catalogMessages: 1, republish: 0, catalogChars: 56,
-    loads: 1, userLoads: 0, failures: 1, results: 1, instances: 1,
+    events: 6, turns: 1, catalogMessages: 1, catalogChars: 56,
+    loads: 1, userLoads: 0, failures: 1,
     changes: 0, loadedOnlyInCatalog: ['gamma'], neverLoaded: [], loadNames: ['gamma'],
   },
   'session-syn-0004': {
-    events: 6, turns: 1, steps: 0, catalogMessages: 1, republish: 0, catalogChars: 76,
-    loads: 0, userLoads: 0, failures: 0, results: 0, instances: 0,
+    events: 6, turns: 1, catalogMessages: 1, catalogChars: 76,
+    loads: 0, userLoads: 0, failures: 0,
     changes: 0, loadedOnlyInCatalog: [], neverLoaded: ['delta', 'epsilon'], loadNames: [],
   },
 }
@@ -87,7 +87,7 @@ test('数据目录来自 DSH_HOME，落在 .tmp 而不是真实 ~/.dsh', () => {
   assert.ok(fs.existsSync(path.join(HOME, 'skill-review')))
 })
 
-test('每个会话的十五个字段与写死的期望一致', () => {
+test('每个会话的十一个字段与写死的期望一致', () => {
   const manifest = handle.indexer.getManifest()
   assert.equal(manifest.totals.sessions, ids.length)
   for (const id of ids) {
@@ -98,15 +98,11 @@ test('每个会话的十五个字段与写死的期望一致', () => {
     const counts = {
       events: record.counts.events,
       turns: record.counts.turns,
-      steps: record.counts.steps,
       catalogMessages: record.counts.catalogMessages,
-      republish: record.counts.republish,
       catalogChars: record.counts.catalogChars,
       loads: record.counts.loads,
       userLoads: record.counts.userLoads,
       failures: record.counts.failures,
-      results: record.counts.results,
-      instances: record.counts.instances,
     }
     for (const [field, value] of Object.entries(counts)) {
       assert.equal(value, want[field], `${id} 的 ${field}`)
@@ -126,12 +122,11 @@ test('每个会话的十五个字段与写死的期望一致', () => {
   }
 })
 
-test('七项汇总与写死的期望一致', () => {
+test('六项汇总与写死的期望一致', () => {
   const records = ids.map(id => handle.indexer.getSession(id))
   const totals = {
     sessionsWithSkillActivity: records.filter(row => row.counts.catalogMessages > 0 || row.counts.loads > 0 || row.counts.userLoads > 0).length,
     totalCatalogMessages: records.reduce((sum, row) => sum + row.counts.catalogMessages, 0),
-    totalRepublish: records.reduce((sum, row) => sum + row.counts.republish, 0),
     totalCatalogChars: records.reduce((sum, row) => sum + row.counts.catalogChars, 0),
     totalModelLoads: records.reduce((sum, row) => sum + row.counts.loads, 0),
     totalUserLoads: records.reduce((sum, row) => sum + row.counts.userLoads, 0),
@@ -140,7 +135,6 @@ test('七项汇总与写死的期望一致', () => {
   assert.deepEqual(totals, {
     sessionsWithSkillActivity: 4,
     totalCatalogMessages: 5,
-    totalRepublish: 1,
     totalCatalogChars: 386,
     totalModelLoads: 4,
     totalUserLoads: 0,
