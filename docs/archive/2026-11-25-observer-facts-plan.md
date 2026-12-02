@@ -1,6 +1,12 @@
-# 克制观察器与事实语义修复实施计划
+# 克制观察器与事实语义修复实施计划（已执行，归档）
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **历史文件。** 这是 0.3.0 的施工计划，逐步指令已全部执行完毕；保留它只为追溯当时的拆解方式。
+> 「为什么这样做」看 [决策记录](../decisions/2026-11-25-observer-facts.md)，
+> 「实际落地了什么」看 [CHANGELOG](../../CHANGELOG.md) 的 0.3.0 段。
+
+> **当时的使用说明：** 执行者被要求使用 `superpowers:subagent-driven-development`（推荐）或
+> `superpowers:executing-plans`，按 Task 逐个执行，并用 `- [ ]` 勾选框跟踪进度。该指令已随计划执行完毕而失效，
+> 现在不要照做。
 
 **Goal:** 将插件收敛为只做本地事实观察的 0.3.0，修复目录时刻、采集覆盖、指标、证据和单代码库兼容问题。
 
