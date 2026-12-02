@@ -25,8 +25,8 @@
  */
 import path from 'node:path'
 import { appendLine, readLines, readdirSafe } from './fsx.js'
-import { extractContent, textOf } from './parse.js'
-import { sha256 } from './registry.js'
+import { extractContent, textOf } from './text.js'
+import { sha256 } from './text.js'
 
 const CAPTURE_VERSION = 1
 

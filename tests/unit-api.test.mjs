@@ -11,7 +11,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { boot, call, BASE } from './helpers/host-harness.mjs'
-import { API_PREFIX, weekKey } from '../src/lib/api.js'
+import { API_PREFIX } from '../src/lib/api.js'
+import { weekKey } from '../src/lib/time-bucket.js'
 import { missing } from '../src/lib/evidence.js'
 import { catalogDigest } from '../src/lib/catalog.js'
 
@@ -155,7 +156,7 @@ test('有采集行时 republish 仍按哈希，不被采集条数覆盖', async 
   const overview = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
   const session = (await call(host.handle, { url: `${API_PREFIX}/session?id=${host.sessionId}` })).json
 
-  assert.equal(session.record.counts.catalogs, 3, '采集行应并入目录列表')
+  assert.equal(session.record.counts.catalogMessages, 3, '采集行应并入目录列表')
   assert.equal(session.record.counts.republish, 0, '同哈希：采集行不能把它算成重发')
   assert.equal(overview.kpis.republish, 0, '总览必须跟着同一口径')
 })
@@ -174,6 +175,42 @@ function writeInvocationLog(file, sessionId) {
     }),
     JSON.stringify({ type: 'turn/end', seq: 3, time: BASE + 30, data: { turn: 1 } }),
   ]
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, zlib.zstdCompressSync(Buffer.from(`${lines.join('\n')}\n`, 'utf8')))
+}
+
+/**
+ * 一条「目录事件 + 用户 `/alpha` 调用」的最小日志。
+ * `shadow: true` 时在调用前插一条压缩事件，把目录事件（seq 2）遮蔽掉，
+ * 用来覆盖「目录关系不可观察」这一档证据。
+ */
+function writeCatalogInvocationLog(file, sessionId, { shadow = false } = {}) {
+  const header = { type: 'session', version: 4, id: sessionId, createdAt: BASE, cwd: 'C:\\\\proj\\\\smoke', isSeeded: false }
+  const catalogEvent = (seq, entries) => JSON.stringify({
+    type: 'user/message',
+    seq,
+    time: BASE + seq * 10,
+    data: {
+      content: [{ type: 'text', text: entries.map(([name, description]) => `- ${name}: ${description}`).join('\n') }],
+      source: { kind: 'skill-catalog', form: 'table', entries: entries.map(([name, description]) => ({ name, description })) },
+    },
+  })
+  const invocationEvent = (seq, name) => JSON.stringify({
+    type: 'user/message',
+    seq,
+    time: BASE + seq * 10,
+    data: { content: [{ type: 'text', text: `/${name} 写一份说明` }], source: { kind: 'skill-invocation', name, form: 'slash' } },
+  })
+  const lines = [JSON.stringify(header), JSON.stringify({ type: 'turn/start', seq: 1, time: BASE + 10, data: { turn: 1 } })]
+  lines.push(catalogEvent(2, [['alpha', '示例技能：写文档']]))
+  if (shadow) {
+    lines.push(JSON.stringify({ type: 'compaction/summary', seq: 3, time: BASE + 30, data: { shadowedSeqs: [2], shadowedTokenCount: 12 } }))
+    lines.push(invocationEvent(4, 'alpha'))
+    lines.push(JSON.stringify({ type: 'turn/end', seq: 5, time: BASE + 50, data: { turn: 1 } }))
+  } else {
+    lines.push(invocationEvent(3, 'alpha'))
+    lines.push(JSON.stringify({ type: 'turn/end', seq: 4, time: BASE + 40, data: { turn: 1 } }))
+  }
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, zlib.zstdCompressSync(Buffer.from(`${lines.join('\n')}\n`, 'utf8')))
 }
@@ -209,6 +246,33 @@ test('有采集行时 userLoads 只有一套口径', async (t) => {
     session.record.instances.some(item => item.trigger.kind === 'user' && item.skill === 'gamma'),
     '采集补的用户调用要进实例列表，否则页面上看不到这次调用',
   )
+})
+
+test('会话页的实例目录证据由接口给出', async (t) => {
+  // 客户端拿不到 lib/ 的模块，只渲染接口给的 evidence 对象。曾经
+  // buildSessionView() 把 catalogEvidence 算进一个局部数组，却没把该数组
+  // 随 `record.instances` 返回——客户端读到 undefined，Evidence 组件返回 null，
+  // 实例列表的目录证据徽标整块消失。这条用例钉住「证据必须出现在响应里」。
+  const plain = await boot({ root: '.tmp/unit-api-session-evidence' })
+  t.after(() => plain.handle.stop())
+  writeCatalogInvocationLog(plain.logFile, plain.sessionId)
+  await plain.handle.indexer.refresh({ mode: 'full' })
+  await plain.handle.indexer.waitForIdle()
+  const session = (await call(plain.handle, { url: `${API_PREFIX}/session?id=${plain.sessionId}` })).json
+  const instance = session.record.instances[0]
+  assert.equal(instance.catalog.status, 'in-catalog')
+  assert.deepEqual(instance.catalogEvidence, { kind: 'fact', source: 'log', reason: null, at: null })
+
+  // 目录被压缩遮蔽：不是「事实」，也不是「没有」，而是「不可观察」。
+  const shadowed = await boot({ root: '.tmp/unit-api-session-evidence-shadowed' })
+  t.after(() => shadowed.handle.stop())
+  writeCatalogInvocationLog(shadowed.logFile, shadowed.sessionId, { shadow: true })
+  await shadowed.handle.indexer.refresh({ mode: 'full' })
+  await shadowed.handle.indexer.waitForIdle()
+  const hidden = (await call(shadowed.handle, { url: `${API_PREFIX}/session?id=${shadowed.sessionId}` })).json
+  const hiddenInstance = hidden.record.instances[0]
+  assert.equal(hiddenInstance.catalog.status, 'unobservable')
+  assert.deepEqual(hiddenInstance.catalogEvidence, { kind: 'missing', source: null, reason: 'unobservable', at: null })
 })
 
 test('部分采集的实例返回稳定缺失代码', () => {

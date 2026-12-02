@@ -46,13 +46,35 @@ indexer.js  ── 增量索引 ──►  slimRecord + <dataDir>/manifest.json�
 | `src/lib/instances.js` | 实例构建与计数（loads / completed / failures / 目录内外） | 不读日志、不落盘 |
 | `src/lib/record.js` | 采集覆盖区间、记录瘦身、日志与采集的合并 | 不改写日志事实 |
 | `src/lib/evidence.js` | 稳定证据代码（kind / source / reason） | 不做业务判断 |
-| `src/lib/views.js` | 六个视图的响应组装 | 不做 HTTP、不读文件 |
+| `src/lib/summarize.js` | 模板句、比率与三种沉默的措辞 | 不判断数据真伪 |
+| `src/lib/text.js` | 文本归一、正文抽取、sha256 | 不解释事件语义 |
+| `src/lib/http-errors.js` | `ApiError`：HTTP 状态码 + 稳定错误码 | 不含业务口径 |
+| `src/lib/time-bucket.js` | `parseTime` / `weekKey`：时间解析与本地周桶 | 不格式化页面文案 |
+| `src/lib/views.js` | 六个视图的响应组装 | 不做 HTTP、不读文件、不做除法 |
+
+### 2.1 一个概念一个名字
+
+改字段或新增字段前先看这张表，再 `grep` 一遍同义词。同一个概念出现第二个名字，
+页面、缓存和测试就会各说一套。
+
+| 概念 | 唯一名字 | 不要再写 |
+| --- | --- | --- |
+| 目录事件数 | `catalogMessages` | `counts.catalogs`、`catalog.messages` |
+| 目录版本数 | `catalogRevisions` | `catalog.revisions`、`republish + 1` 的心算 |
+| 模型加载数 | `loads` | `modelLoads` |
+| 实例重算的计数 | `instanceCounts` | `counts2` |
+| 证据标签 | `evidence`（类名 `dsi-evidence`） | `tier`、`dsi-tier` |
+| HTTP 错误 | `ApiError`（`lib/http-errors.js`） | 从 `views.js` / `api.js` 中转导出 |
+| 本地周桶 | `weekKey`（`lib/time-bucket.js`） | 从 `views.js` 中转导出 |
+
+改名会破坏索引缓存兼容：manifest 与 `sessions/<id>.json` 都带 `schemaVersion`，
+字段改名必须同时升 `SCHEMA_VERSION`，否则旧清单会被当成新格式读出一片 `undefined`。
 
 ## 3. 不变量
 
 1. **只追加**：采集只往数据目录追加事件；会话日志只读。`tests/guard-sessions.test.mjs` 用写入口探针证明测试期间零写入 `~/.dsh`。
 2. **曝光与加载分离**：`catalog`（目录注入）与 `load`（`skill` 工具调用）是两种事实，任何统计字段都必须能说清来源。
-3. **重发按哈希**：同一会话里目录内容哈希变化计一次 `republish`；消息重复不算。`catalog.messages`（目录事件数）与 `catalog.revisions`（相邻哈希不同的版本数）是两个字段，任何接口都不得用一个字段同时表示两者；`/overview` 的 `kpis.republish` 是对每会话按哈希算出的值求和，不是「消息数 − 会话数」。
+3. **重发按哈希**：同一会话里目录内容哈希变化计一次 `republish`；消息重复不算。`catalogMessages`（目录事件数）与 `catalogRevisions`（相邻哈希不同的版本数）是两个字段，任何接口都不得用一个字段同时表示两者；`/overview` 的 `kpis.republish` 是对每会话按哈希算出的值求和，不是「消息数 − 会话数」。
 4. **失败只在带 `error` 时计数**：工具返回普通文本不是失败。
 5. **比率带分母**：分母为 0 输出「不可获得」，不输出 0。
 6. **证据档位**：直接读日志得到的是「事实」，启发式推断标「推定」，读不到的显式写「不可观察」或「当时未安装插件」。

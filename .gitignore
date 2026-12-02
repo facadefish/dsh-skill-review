@@ -13,3 +13,6 @@ tests/fixtures/scan-frozen.json
 /PROGRESS.md
 /DELIVERY.md
 /AGENTS.local.md
+
+# 早期界面原型：34MB、未跟踪、不参与运行，也不随仓库发布。
+/docs/design/

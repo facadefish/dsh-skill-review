@@ -226,7 +226,7 @@ export function createIndexer(options) {
           schemaVersion: SCHEMA_VERSION,
           session: { id, title: null, cwd: '', project: '未命名项目', createdAt: null, origin: null, parent: null, depth: 0 },
           revision: { mtimeMs: log.mtimeMs, sizeBytes: log.sizeBytes },
-          counts: { events: 0, turns: 0, steps: 0, catalogs: 0, republish: 0, catalogChars: 0, loads: 0, userLoads: 0, completed: 0, pending: 0, failures: 0, duplicates: 0, outsideCatalogLoads: 0, unobservableCatalogLoads: 0, results: 0, instances: 0 },
+          counts: { events: 0, turns: 0, steps: 0, catalogMessages: 0, republish: 0, catalogChars: 0, loads: 0, userLoads: 0, completed: 0, pending: 0, failures: 0, duplicates: 0, outsideCatalogLoads: 0, unobservableCatalogLoads: 0, results: 0, instances: 0 },
           catalogs: [], invocations: [], loads: [], results: [], instances: [], timeline: [], turns: [], blanks: [], compactions: [], workspace: [], assistant: [], modelSelections: [], titles: [], users: [], tools: {},
           unreadable: read.error,
         }

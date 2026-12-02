@@ -14,7 +14,7 @@ import path from 'node:path'
 export const PLUGIN_ID = 'dsh-skill-review'
 export const PLUGIN_VERSION = '0.3.0'
 /** 落盘格式版本；结构一变就 +1，旧数据在 status 里会标 schema 过期。 */
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 /** 默认数据目录名（`<dshHome>/skill-review`）；旧版本用 insight 后缀，见 `lib/datadir`。 */
 export const DATA_DIR_NAME = 'skill-review'
 

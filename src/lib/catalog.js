@@ -16,7 +16,7 @@
  *
  * @module lib/catalog
  */
-import { sha256 } from './registry.js'
+import { sha256 } from './text.js'
 
 /**
  * 目录条目哈希：排序后 `name \0 description` 拼接。

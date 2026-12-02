@@ -357,7 +357,7 @@ export function mergeCapture(record, captureRows) {
 
   record.counts = {
     ...(record.counts ?? {}),
-    catalogs: record.catalogs.length,
+    catalogMessages: record.catalogs.length,
     // republish 按相邻目录哈希变化算，不按消息条数：整表替换但内容没变
     // 不是一次重发。采集补进来的目录行也走同一口径，否则一旦有采集行，
     // 这里就会把 parse.js 按哈希算出的结果覆盖成「带 update 的条数」。

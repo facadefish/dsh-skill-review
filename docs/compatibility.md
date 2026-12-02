@@ -23,7 +23,7 @@ CI 矩阵见 `.github/workflows/ci.yml`：两个操作系统 × Node 24，单并
 ## 3. 数据格式
 
 - 会话日志：`session.v4.jsonl.zstd`，**多帧** zstd；解码器逐帧处理，坏行只计数不丢整份。
-- 索引 schema：`SCHEMA_VERSION = 3`。schema 不一致的旧清单视为不可读，下次刷新全量重建，不做跨版本迁移。
+- 索引 schema：`SCHEMA_VERSION = 4`。schema 不一致的旧清单视为不可读，下次刷新全量重建，不做跨版本迁移。
 - manifest 是单个 JSON 文件；`revision` 用于增量刷新，不做跨版本迁移。
 
 ## 4. 从旧版升级

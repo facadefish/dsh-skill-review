@@ -29,14 +29,14 @@
  *     ├─ SessionsView    会话列表
  *     ├─ SessionView     单会话轨迹 + 时间线 + 空白段
  *     └─ InstanceView    单次实例（五段证据）
- *   基础组件：Card / Kpi / Table / List / Bar / Tier / Badge / Link / Empty。
+ *   基础组件：Card / Kpi / Table / List / Bar / Evidence / Badge / Link / Empty。
  *
  * ── 两个约定，读代码时先记住 ────────────────────────────────────────
  * 1. **缺数据不写 0**：null/undefined 统一显示「不可获得」，避免把「没记录」
- *    误读成「记录了 0 次」。证据档位（Tier）跟着数字走：直接记录 / 关联行为 /
- *    推定 / 不可观察 / 估算。
+ *    误读成「记录了 0 次」。证据（`evidence` 对象，英文代码 kind/source/reason）
+ *    由接口给，客户端只按代码选文案和颜色，不重新判断。
  * 2. **文案不写因果**：模板句里不出现「导致/带来/促成/因为/所以/证明」，
- *    只陈述「什么时候发生了什么」。禁词规则在宿主 `lib/summarize.js`。
+ *    只陈述「什么时候发生了什么」。禁词规则在 `tests/helpers/copy-policy.mjs`。
  *
  * ── 建议的阅读顺序 ──────────────────────────────────────────────────
  * DICT（文案）→ 基础组件 → 一个视图（推荐 SkillView）→ MainView → apply。
@@ -88,7 +88,6 @@ window.__ModuleLoader__.load({
         'label.userLoads': '显式调用',
         'label.failures': '失败',
         'label.duplicates': '重复',
-        'label.chars': '注入字符',
         'label.catalogMessages': '目录消息',
         'label.catalogRevisions': '目录版本',
         'label.catalogChars': '目录字符',
@@ -99,7 +98,6 @@ window.__ModuleLoader__.load({
         'label.triggeredSessions': '触发会话',
         'label.project': '项目',
         'label.tier': '证据',
-        'label.summary': '结论',
         'label.trend': '按周',
         'label.sources': '来源',
         'label.catalogStatus': '目录状态',
@@ -121,16 +119,9 @@ window.__ModuleLoader__.load({
         'label.timeline': '时间线',
         'label.instances': '使用实例',
         'label.blanks': '空白段',
-        'label.basis': '依据',
-        'label.confidence': '置信度',
-        'label.badges': '标记',
         'badge.duplicate': '重复加载',
         'badge.failure': '失败',
-        'badge.empty': '空内容',
-        'badge.noActivity': '无可见活动',
-        'badge.compacted': '已压缩',
         'badge.subagent': '子代理',
-        'badge.capture': '仅采集',
         'badge.user': '用户显式调用',
         'settings.capture': '旁路采集',
         'settings.on': '开',
@@ -159,7 +150,6 @@ window.__ModuleLoader__.load({
         'label.userLoads': 'Explicit calls',
         'label.failures': 'Failures',
         'label.duplicates': 'Duplicates',
-        'label.chars': 'Injected chars',
         'label.catalogMessages': 'Catalog messages',
         'label.catalogRevisions': 'Catalog revisions',
         'label.catalogChars': 'Catalog chars',
@@ -170,7 +160,6 @@ window.__ModuleLoader__.load({
         'label.triggeredSessions': 'Triggered sessions',
         'label.project': 'Project',
         'label.tier': 'Evidence',
-        'label.summary': 'Summary',
         'label.trend': 'By week',
         'label.sources': 'Sources',
         'label.catalogStatus': 'Catalog state',
@@ -192,16 +181,9 @@ window.__ModuleLoader__.load({
         'label.timeline': 'Timeline',
         'label.instances': 'Usage instances',
         'label.blanks': 'Blank stretches',
-        'label.basis': 'Basis',
-        'label.confidence': 'Confidence',
-        'label.badges': 'Badges',
         'badge.duplicate': 'Duplicate load',
         'badge.failure': 'Failed',
-        'badge.empty': 'Empty content',
-        'badge.noActivity': 'No visible activity',
-        'badge.compacted': 'Compacted',
         'badge.subagent': 'Subagent',
-        'badge.capture': 'Capture only',
         'badge.user': 'Explicit call',
         'settings.capture': 'Side-channel capture',
         'settings.on': 'on',
@@ -362,28 +344,15 @@ window.__ModuleLoader__.load({
       if (!value || !value.kind) return null
       const key = value.kind === 'missing' ? `evidence.reason.${value.reason}` : `evidence.kind.${value.kind}`
       return h('span', {
-        className: 'dsi-tier',
+        className: 'dsi-evidence',
         'data-kind': value.kind,
         'data-reason': value.reason || undefined,
       }, T(key))
     }
 
-    // 下面四个只用于「同一份证据要在一个列表里重复标」的场合：
-    // 证据的判断在后端，客户端不重新推断，只是把已给的结论复用一次。
-    function factEvidence(source = 'log') {
-      return { kind: 'fact', source, reason: null, at: null }
-    }
-    function inferenceEvidence(source = 'path') {
-      return { kind: 'inference', source, reason: null, at: null }
-    }
-    function missingEvidence(reason) {
-      return { kind: 'missing', source: null, reason, at: null }
-    }
-    function catalogEvidenceFor(catalog) {
-      if (!catalog) return missingEvidence('unavailable')
-      if (catalog.status === 'unobservable') return missingEvidence('unobservable')
-      return factEvidence('log')
-    }
+    // 证据对象一律由接口给：这个文件跑在宿主的 __ModuleLoader__ 里，
+    // 只能 require('react')，引不到 src/lib/evidence.js，所以不在这里造证据，
+    // 只按 kind / reason 选文案和颜色。
     function catalogText(catalog) {
       if (!catalog) return T('evidence.reason.unavailable')
       const key = `catalog.${catalog.status}`
@@ -592,7 +561,9 @@ window.__ModuleLoader__.load({
                   if (list.length === 0) return '未加载过，来源未记录'
                   return h('span', null,
                     list.join(' / '),
-                    row.sourceKind === 'inference' ? h('span', null, ' ', h(Evidence, { value: inferenceEvidence() })) : null)
+                    row.sourceEvidence && row.sourceEvidence.kind === 'inference'
+                      ? h('span', null, ' ', h(Evidence, { value: row.sourceEvidence }))
+                      : null)
                 },
               },
               { key: 'exposures', title: T('label.exposures') },
@@ -661,7 +632,7 @@ window.__ModuleLoader__.load({
 
     // ---------- 会话列表 ----------
     // GET /sessions。row 里 title 是会话标题（可能由会话内首条需求兜底），
-    // catalog.messages 是目录事件数（收到过几次目录），catalog.revisions 是
+    // catalogMessages 是目录事件数（收到过几次目录），catalogRevisions 是
     // 内容真正变过几次（相邻哈希不同）；两者不再合成一个 versions。
     // capture 是采集覆盖区间；origin 为 subagent 时打标。
     function SessionsView() {
@@ -702,16 +673,14 @@ window.__ModuleLoader__.load({
               { key: 'turns', title: '轮次' },
               { key: 'loads', title: T('label.loads') },
               { key: 'failures', title: T('label.failures') },
-              { key: 'messages', title: T('label.catalogMessages'), render: row => fmt(row.catalog && row.catalog.messages) },
-              { key: 'revisions', title: T('label.catalogRevisions'), render: row => fmt(row.catalog && row.catalog.revisions) },
+              { key: 'messages', title: T('label.catalogMessages'), render: row => fmt(row.catalogMessages) },
+              { key: 'revisions', title: T('label.catalogRevisions'), render: row => fmt(row.catalogRevisions) },
               {
                 key: 'capture',
                 title: T('label.capture'),
                 // 采集覆盖是「从第几条事件开始记」的区间，不是布尔值：
                 // 中途开始采集的会话，早期实例仍属于「当时未安装插件」。
-                render: row => (row.capture
-                  ? h(Evidence, { value: factEvidence('capture') })
-                  : h(Evidence, { value: missingEvidence('not-captured') })),
+                render: row => h(Evidence, { value: row.captureEvidence }),
               },
               { key: 'origin', title: T('label.sources'), render: row => (row.origin === 'subagent' ? h(Badge, { kind: 'info', text: T('badge.subagent') }) : '主会话') },
             ],
@@ -746,7 +715,7 @@ window.__ModuleLoader__.load({
           h(Kpi, { label: T('label.loads'), value: record.counts?.loads }),
           h(Kpi, { label: T('label.userLoads'), value: record.counts?.userLoads }),
           h(Kpi, { label: T('label.failures'), value: record.counts?.failures }),
-          h(Kpi, { label: T('label.catalogMessages'), value: record.counts?.catalogs }),
+          h(Kpi, { label: T('label.catalogMessages'), value: record.counts?.catalogMessages }),
           h(Kpi, { label: T('label.duplicates'), value: (record.instances || []).filter(item => item && item.repeat === true).length })),
         h(Card, { title: T('label.instances') },
           (record.instances && record.instances.length > 0)
@@ -756,7 +725,7 @@ window.__ModuleLoader__.load({
               // 目录状态是「调用发生时这个名字在不在目录里」，和「有没有被加载」
               // 是两件事：目录外的调用一样可能成功。
               instance.catalog ? h('span', { className: 'dsi-muted' }, `${T('label.catalogStatus')}：${catalogText(instance.catalog)}`) : null,
-              instance.catalog ? h(Evidence, { value: catalogEvidenceFor(instance.catalog) }) : null,
+              instance.catalog ? h(Evidence, { value: instance.catalogEvidence }) : null,
               (instance.notes || []).map((note, index) => h(Badge, { key: index, kind: 'warn', text: note })),
               instance.load?.ok === false ? h(Badge, { kind: 'error', text: T('badge.failure') }) : null,
               instance.repeat ? h(Badge, { kind: 'warn', text: T('badge.duplicate') }) : null)))
@@ -1561,7 +1530,7 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
   color: var(--dsi-ink);
   overflow-wrap: anywhere;
 }
-.dsi-head .dsi-tier {
+.dsi-head .dsi-evidence {
   flex: 0 0 auto;
   padding: 3px 10px;
   border: 2px solid var(--dsi-pin);
@@ -1804,7 +1773,7 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
 }
 .dsi-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
-.dsi-tier {
+.dsi-evidence {
   display: inline-flex;
   align-items: center;
   padding: 1px 6px;
@@ -1817,12 +1786,12 @@ select.dsi-input { flex: 0 0 auto; min-width: 110px; }
   letter-spacing: .02em;
   white-space: nowrap;
 }
-.dsi-tier[data-kind="inference"] { color: var(--dsi-amber-ink); border-color: var(--dsi-amber); }
-.dsi-tier[data-kind="estimate"] { color: var(--dsi-violet-ink); border-color: var(--dsi-violet); }
-.dsi-tier[data-kind="association"] { color: var(--dsi-teal); border-color: var(--dsi-teal); }
-.dsi-tier[data-kind="missing"] { color: var(--dsi-ink-3); border-style: dashed; }
-.dsi-tier[data-reason="not-captured"] { color: var(--dsi-rust-ink); border-color: var(--dsi-rust); border-style: dashed; }
-.dsi-tier[data-reason="unobservable"] { color: var(--dsi-ink-3); border-style: dashed; }
+.dsi-evidence[data-kind="inference"] { color: var(--dsi-amber-ink); border-color: var(--dsi-amber); }
+.dsi-evidence[data-kind="estimate"] { color: var(--dsi-violet-ink); border-color: var(--dsi-violet); }
+.dsi-evidence[data-kind="association"] { color: var(--dsi-teal); border-color: var(--dsi-teal); }
+.dsi-evidence[data-kind="missing"] { color: var(--dsi-ink-3); border-style: dashed; }
+.dsi-evidence[data-reason="not-captured"] { color: var(--dsi-rust-ink); border-color: var(--dsi-rust); border-style: dashed; }
+.dsi-evidence[data-reason="unobservable"] { color: var(--dsi-ink-3); border-style: dashed; }
 .dsi-badge {
   display: inline-flex;
   align-items: center;

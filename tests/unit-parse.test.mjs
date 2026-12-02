@@ -8,18 +8,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   analyzeSession,
-  blankRanges,
-  catalogDigest,
   deriveSource,
-  extractContent,
   interpretSkillArguments,
   projectOf,
-  resourceBaseOf,
-  sha256,
   skillNameFromArguments,
-  textOf,
-  versionOf,
 } from '../src/lib/parse.js'
+import { catalogDigest } from '../src/lib/catalog.js'
+import { blankRanges } from '../src/lib/instances.js'
+import { extractContent, resourceBaseOf, sha256, textOf, versionOf } from '../src/lib/text.js'
 import { decodeZstdFrames, parseJsonLines } from '../src/lib/logfile.js'
 import zlib from 'node:zlib'
 
@@ -164,7 +160,7 @@ test('analyzeSession 计数与实例形状（含失败口径）', () => {
   assert.equal(record.counts.events, 15)
   assert.equal(record.counts.turns, 2)
   assert.equal(record.counts.steps, 1)
-  assert.equal(record.counts.catalogs, 1)
+  assert.equal(record.counts.catalogMessages, 1)
   assert.equal(record.counts.republish, 0)
   assert.equal(record.counts.loads, 2)
   assert.equal(record.counts.userLoads, 0)

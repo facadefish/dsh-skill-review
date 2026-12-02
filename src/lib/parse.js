@@ -19,14 +19,6 @@ import {
 import { excerpt, extractContent, resourceBaseOf, sha256, textOf, versionOf } from './text.js'
 import { SCHEMA_VERSION } from './config.js'
 
-// 纯文本与实例构建已拆到独立模块（断开 parse↔instances 循环依赖）；
-// 这里重新导出，保持既有调用方与测试的导入路径不变。
-export { blankRanges, buildInstances, buildTimeline, countInstances, excerpt, extractContent, failureRate, resourceBaseOf, sha256, textOf, versionOf }
-
-// 目录哈希与重发口径归 `catalog.js` 统一维护；这里保留导出，
-// 让既有调用方（测试、扫描器对照）继续从 parse 取到同一个函数。
-export { catalogDigest }
-
 /** `message.content[]` 里所有 `text` 块直接拼起来（渲染文本就是事实来源）。 */
 /** 会话项目名：cwd 尾段；未知 cwd 归「未命名项目」（§11.15）。 */
 export function projectOf(cwd) {
@@ -369,7 +361,7 @@ export function analyzeSession(header, events, meta = {}) {
       events: events.filter(e => e && e.type !== 'session').length,
       turns: turnStarts,
       steps: stepStarts,
-      catalogs: catalogs.length,
+      catalogMessages: catalogs.length,
       republish,
       catalogChars,
       loads: counts.loads,

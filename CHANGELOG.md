@@ -11,6 +11,18 @@
 ### Changed
 
 - `AGENTS.md` 恢复完整规则（仓库形态、必跑命令、七条不变量、隐私红线、改动边界、提交规范），并补上「同一事实只有一个字段名、一个公式、一处定义」。
+- 一概念一名：清单行上的 `catalog.messages` / `catalog.revisions` 拍平为 `catalogMessages` / `catalogRevisions`，记录层 `counts.catalogs` 改名 `counts.catalogMessages`；`counts2` 改名 `instanceCounts`；证据徽标类名 `dsi-tier` 改名 `dsi-evidence`。命名表见 `docs/architecture.md` §2.1。
+- `SCHEMA_VERSION` 升到 4：字段改名破坏缓存兼容，旧清单下次刷新全量重建，不做迁移。
+- 证据对象一律由接口给：客户端删掉四个本地证据工厂与 `catalogEvidenceFor`，只按 `kind` / `reason` 选文案与颜色，不再重建证据。
+- `ApiError` 与 `weekKey` / `parseTime` 从 `views.js` 拆到 `lib/http-errors.js` / `lib/time-bucket.js`；`api.js` 不再中转导出。
+- `sha256` 只留 `lib/text.js` 一处，`registry.js` / `catalog.js` / `capture.js` 改为 import；`parse.js` 不再中转导出 `text.js` 与 `catalog.js` 的函数。
+
+### Removed
+
+- 清单行上的 `caps` 字段（客户端零引用，只有测试断言它）。
+- 9 个死文案键（中英各 9 条）：`badge.capture` / `badge.compacted` / `badge.empty` / `badge.noActivity` / `label.badges` / `label.basis` / `label.chars` / `label.confidence` / `label.summary`。
+- `summarize.js` 的 `BANNED` / `scanBanned` / `assertNoBanned` / `pct` / `captureOnly` / `TIERS` 移到 `tests/helpers/copy-policy.mjs`：文案规则只在测试里跑，不随运行时发布。
+- `docs/design/` 加入 `.gitignore`（未跟踪的设计原型，不参与运行）。
 
 ## [0.3.0] - 2026-11-26
 

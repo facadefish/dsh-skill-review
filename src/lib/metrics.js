@@ -17,6 +17,8 @@ import { countInstances } from './instances.js'
 import { deriveSource, projectOf } from './parse.js'
 import { SCHEMA_VERSION } from './config.js'
 import { republishCount } from './catalog.js'
+import { ratio } from './summarize.js'
+import { coverageEvidence, fact, inference, missing } from './evidence.js'
 
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
@@ -32,11 +34,6 @@ function avg(values) {
   return Math.round(list.reduce((a, b) => a + b, 0) / list.length)
 }
 
-function ratioOf(numerator, denominator) {
-  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) return null
-  return { numerator, denominator, value: numerator / denominator }
-}
-
 /** 会话在清单里的一行。 */
 export function sessionRow(record, options = {}) {
   const { session = {}, counts = {}, catalogs = [], instances = [] } = record
@@ -44,19 +41,10 @@ export function sessionRow(record, options = {}) {
   // 空覆盖（null）表示「当时未采集」，不等于「采集了但没记录到变化」。
   const coverage = record?.capture?.coverage ?? null
   const captured = Boolean(coverage)
-  const counts2 = countInstances(instances)
+  const instanceCounts = countInstances(instances)
   const names = [...new Set(instances.map(instance => instance.skill).filter(Boolean))]
-  const lastCatalog = catalogs.length > 0 ? catalogs[catalogs.length - 1] : null
   const updatedAt = finite(record?.revision?.mtimeMs) ?? finite(session.updatedAt) ?? null
   const fallbackTitle = `${session.project ?? projectOf(session.cwd)} · ${session.createdAt ? new Date(session.createdAt).toISOString().slice(0, 16).replace('T', ' ') : '时间未知'}`
-  // caps 是「这份会话的证据能力」：有目录消息=catalog、有模型加载=model、
-  // 有用户 /name=user、有采集旁路=capture。页面据此决定哪些字段敢下钻。
-  const caps = []
-  if (counts.catalogs > 0) caps.push('catalog')
-  if (counts2.loads > 0) caps.push('model')
-  if (counts2.userLoads > 0) caps.push('user')
-  if (captured) caps.push('capture')
-
   return {
     id: session.id ?? 'unknown',
     title: typeof session.title === 'string' && session.title.trim() ? session.title.trim() : fallbackTitle,
@@ -69,33 +57,29 @@ export function sessionRow(record, options = {}) {
     depth: session.depth ?? 0,
     turns: counts.turns ?? 0,
     steps: counts.steps ?? 0,
-    caps,
-    catalog: {
-      // messages 是「收到过几条目录事件」，revisions 是「内容变过几次」。
-      // 这两个数在设计里是分开的（同一份目录重发多次：messages 涨、revisions 不涨），
-      // 所以不能再用一个 versions 同时表示两者。
-      messages: catalogs.length,
-      revisions: catalogs.length > 0 ? republishCount(catalogs) + 1 : 0,
-      chars: counts.catalogChars ?? 0,
-      lastSeq: lastCatalog?.seq ?? null,
-      lastHash: lastCatalog?.hash ?? null,
-      entries: lastCatalog?.entries?.length ?? 0,
-    },
+    // 目录事件数与目录版本数是两个概念：同一份目录重发多次，前者涨、后者不涨。
+    // 名字与总览、客户端表头保持一致（catalogMessages / catalogRevisions），
+    // 不再用一层 catalog.messages 再包一次。
+    catalogMessages: counts.catalogMessages ?? 0,
+    catalogRevisions: catalogs.length > 0 ? republishCount(catalogs) + 1 : 0,
+    catalogChars: counts.catalogChars ?? 0,
     republish: republishCount(catalogs),
-    loads: counts2.loads,
-    userLoads: counts2.userLoads,
-    completed: counts2.completed,
-    pending: counts2.pending,
-    failures: counts2.failures,
-    duplicates: counts2.duplicates,
-    outsideCatalogLoads: counts2.outsideCatalogLoads,
-    unobservableCatalogLoads: counts2.unobservableCatalogLoads,
+    loads: instanceCounts.loads,
+    userLoads: instanceCounts.userLoads,
+    completed: instanceCounts.completed,
+    pending: instanceCounts.pending,
+    failures: instanceCounts.failures,
+    duplicates: instanceCounts.duplicates,
+    outsideCatalogLoads: instanceCounts.outsideCatalogLoads,
+    unobservableCatalogLoads: instanceCounts.unobservableCatalogLoads,
     noActivity: instances.filter(instance => instance.activity === 'no-activity').length,
     // 注意与上面的 `pending`（未完成加载）区分：这里数的是「活动尚未收尾」的实例。
     pendingActivity: instances.filter(instance => instance.activity === 'pending').length,
     skills: names,
     captured,
     capture: coverage,
+    // 采集覆盖的证据由后端判定，客户端只负责贴标签。
+    captureEvidence: coverageEvidence(captured ? 'captured' : 'not-captured'),
   }
 }
 
@@ -211,12 +195,19 @@ export function skillAggregates(records = [], options = {}) {
       // 来源的「性质」要和来源本身一起给出：日志里读到的加载路径是事实，
       // 注册表里写着它住在哪只是推定——两者不能长得一样。
       const sourceKind = sources.length > 0 ? 'fact' : (registryRow?.source ? 'inference' : 'missing')
+      // 与 sourceKind 同源：判断只在这里做一次，客户端不再重建证据对象。
+      // `fact` 档的来源是加载事件本身（日志），不是采集旁路；写错会让接口
+      // 声称「这条来源是采集记下来的」，而日志里的加载路径并不经过采集。
+      const sourceEvidence = sourceKind === 'fact'
+        ? fact('log')
+        : sourceKind === 'inference' ? inference('path') : missing('unavailable')
       return {
         name: row.name,
         description: row.description || registryRow?.description || '',
         source,
         sources,
         sourceKind,
+        sourceEvidence,
         provider: row.provider ?? registryRow?.provider ?? null,
         versions: row.versions.slice(-8),
         firstSeen: row.firstSeen,
@@ -240,8 +231,8 @@ export function skillAggregates(records = [], options = {}) {
         charsAvg: avg(row.chars),
         tokensAvg: avg(row.tokens),
         msAvg: avg(row.ms),
-        triggerRate: ratioOf(row.inCatalogTriggeredSessions.size, row.exposureSessions.size),
-        failureRate: ratioOf(row.failures, row.completed),
+        triggerRate: ratio(row.inCatalogTriggeredSessions.size, row.exposureSessions.size),
+        failureRate: ratio(row.failures, row.completed),
         triggered: row.triggeredSessions.size > 0,
       }
     })
@@ -280,7 +271,7 @@ export function buildManifest(records, options = {}) {
     userLoads: sessions.reduce((sum, row) => sum + row.userLoads, 0),
     failures: sessions.reduce((sum, row) => sum + row.failures, 0),
     completed: sessions.reduce((sum, row) => sum + row.completed, 0),
-    chars: sessions.reduce((sum, row) => sum + (row.catalog?.chars ?? 0), 0),
+    chars: sessions.reduce((sum, row) => sum + (row.catalogChars ?? 0), 0),
     injectedChars: records.reduce((sum, record) => (
       sum + (record?.instances ?? []).reduce((inner, instance) => inner + (instance?.load?.chars ?? 0), 0)
     ), 0),

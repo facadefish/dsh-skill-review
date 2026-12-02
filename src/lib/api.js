@@ -18,10 +18,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
-  ApiError, buildInstanceView, buildOverview, buildSessionView, buildSessions, buildSkillProfile, buildSkills, weekKey,
+  buildInstanceView, buildOverview, buildSessionView, buildSessions, buildSkillProfile, buildSkills,
 } from './views.js'
-
-export { ApiError, weekKey }
+import { ApiError } from './http-errors.js'
 
 export const API_PREFIX = '/api/dsh-skill-review'
 

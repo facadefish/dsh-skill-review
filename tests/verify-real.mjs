@@ -105,7 +105,7 @@ for (const row of ref.json.perSession) {
     events: [mine.counts.events, row.events],
     turns: [mine.counts.turns, row.turns],
     steps: [mine.counts.steps, row.steps],
-    catalogCount: [mine.counts.catalogs, row.catalogCount],
+    catalogCount: [mine.counts.catalogMessages, row.catalogCount],
     republish: [mine.counts.republish, row.republish],
     catalogChars: [mine.counts.catalogChars, row.catalogChars],
     modelLoads: [mine.counts.loads, row.modelLoads],
@@ -173,8 +173,8 @@ for (const row of ref.json.perSession) {
 
 // ── 七个数：在「同一批会话」上比 ────────────────────────────────────────────
 const totals = {
-  sessionsWithSkillActivity: compared.filter(({ mine }) => mine.counts.catalogs > 0 || mine.counts.loads > 0 || mine.counts.userLoads > 0).length,
-  totalCatalogMessages: compared.reduce((a, { mine }) => a + mine.counts.catalogs, 0),
+  sessionsWithSkillActivity: compared.filter(({ mine }) => mine.counts.catalogMessages > 0 || mine.counts.loads > 0 || mine.counts.userLoads > 0).length,
+  totalCatalogMessages: compared.reduce((a, { mine }) => a + mine.counts.catalogMessages, 0),
   totalRepublish: compared.reduce((a, { mine }) => a + mine.counts.republish, 0),
   totalCatalogChars: compared.reduce((a, { mine }) => a + mine.counts.catalogChars, 0),
   totalModelLoads: compared.reduce((a, { mine }) => a + mine.counts.loads, 0),
@@ -213,8 +213,8 @@ const live = { sessions: logs.length, withActivity: 0 }
     totalCatalogChars: 0, totalModelLoads: 0, totalUserLoads: 0, totalFailures: 0,
   }
   for (const { mine } of compared) {
-    if (mine.counts.catalogs > 0 || mine.counts.loads > 0 || mine.counts.userLoads > 0) now.sessionsWithSkillActivity += 1
-    now.totalCatalogMessages += mine.counts.catalogs
+    if (mine.counts.catalogMessages > 0 || mine.counts.loads > 0 || mine.counts.userLoads > 0) now.sessionsWithSkillActivity += 1
+    now.totalCatalogMessages += mine.counts.catalogMessages
     now.totalRepublish += mine.counts.republish
     now.totalCatalogChars += mine.counts.catalogChars
     now.totalModelLoads += mine.counts.loads

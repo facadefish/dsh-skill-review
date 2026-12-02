@@ -46,22 +46,22 @@ after(() => {
 
 const expected = {
   'session-syn-0001': {
-    events: 8, turns: 2, steps: 0, catalogs: 2, republish: 1, catalogChars: 182,
+    events: 8, turns: 2, steps: 0, catalogMessages: 2, republish: 1, catalogChars: 182,
     loads: 1, userLoads: 0, failures: 0, results: 1, instances: 1,
     changes: 1, loadedOnlyInCatalog: ['alpha'], neverLoaded: ['beta', 'gamma'], loadNames: ['alpha'],
   },
   'session-syn-0002': {
-    events: 9, turns: 1, steps: 2, catalogs: 1, republish: 0, catalogChars: 72,
+    events: 9, turns: 1, steps: 2, catalogMessages: 1, republish: 0, catalogChars: 72,
     loads: 2, userLoads: 0, failures: 0, results: 2, instances: 2,
     changes: 0, loadedOnlyInCatalog: ['alpha'], neverLoaded: ['beta'], loadNames: ['alpha'],
   },
   'session-syn-0003': {
-    events: 6, turns: 1, steps: 1, catalogs: 1, republish: 0, catalogChars: 56,
+    events: 6, turns: 1, steps: 1, catalogMessages: 1, republish: 0, catalogChars: 56,
     loads: 1, userLoads: 0, failures: 1, results: 1, instances: 1,
     changes: 0, loadedOnlyInCatalog: ['gamma'], neverLoaded: [], loadNames: ['gamma'],
   },
   'session-syn-0004': {
-    events: 6, turns: 1, steps: 0, catalogs: 1, republish: 0, catalogChars: 76,
+    events: 6, turns: 1, steps: 0, catalogMessages: 1, republish: 0, catalogChars: 76,
     loads: 0, userLoads: 0, failures: 0, results: 0, instances: 0,
     changes: 0, loadedOnlyInCatalog: [], neverLoaded: ['delta', 'epsilon'], loadNames: [],
   },
@@ -99,7 +99,7 @@ test('每个会话的十五个字段与写死的期望一致', () => {
       events: record.counts.events,
       turns: record.counts.turns,
       steps: record.counts.steps,
-      catalogs: record.counts.catalogs,
+      catalogMessages: record.counts.catalogMessages,
       republish: record.counts.republish,
       catalogChars: record.counts.catalogChars,
       loads: record.counts.loads,
@@ -129,8 +129,8 @@ test('每个会话的十五个字段与写死的期望一致', () => {
 test('七项汇总与写死的期望一致', () => {
   const records = ids.map(id => handle.indexer.getSession(id))
   const totals = {
-    sessionsWithSkillActivity: records.filter(row => row.counts.catalogs > 0 || row.counts.loads > 0 || row.counts.userLoads > 0).length,
-    totalCatalogMessages: records.reduce((sum, row) => sum + row.counts.catalogs, 0),
+    sessionsWithSkillActivity: records.filter(row => row.counts.catalogMessages > 0 || row.counts.loads > 0 || row.counts.userLoads > 0).length,
+    totalCatalogMessages: records.reduce((sum, row) => sum + row.counts.catalogMessages, 0),
     totalRepublish: records.reduce((sum, row) => sum + row.counts.republish, 0),
     totalCatalogChars: records.reduce((sum, row) => sum + row.counts.catalogChars, 0),
     totalModelLoads: records.reduce((sum, row) => sum + row.counts.loads, 0),

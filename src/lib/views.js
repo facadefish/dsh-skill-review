@@ -15,42 +15,14 @@
  * @module lib/views
  */
 import {
-  overviewSummary, profileSummary, sessionSummary, instanceSentences, num, captureNotice,
+  overviewSummary, profileSummary, sessionSummary, instanceSentences, num, captureNotice, ratio,
   UNAVAILABLE, NOT_CAPTURED, UNOBSERVABLE,
 } from './summarize.js'
 import { association, coverageEvidence, fact, inference, missing } from './evidence.js'
 import { sessionRow, skillAggregates } from './metrics.js'
 import { deriveSource } from './parse.js'
-
-export class ApiError extends Error {
-  constructor(status, code, message) {
-    super(message)
-    this.status = status
-    this.code = code
-  }
-}
-
-const WEEKDAYS = 24 * 60 * 60 * 1000
-
-function parseTime(value) {
-  if (value == null || value === '') return null
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  const asNumber = Number(value)
-  if (Number.isFinite(asNumber) && /^\d+$/.test(String(value))) return asNumber
-  const parsed = Date.parse(String(value))
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-/** 周一 00:00 作为周键（按本地日期输出，不能用 toISOString —— 东八区会被 UTC 拉回前一天）。 */
-export function weekKey(epochMs) {
-  if (!Number.isFinite(epochMs)) return null
-  const date = new Date(epochMs)
-  date.setHours(0, 0, 0, 0)
-  const day = (date.getDay() + 6) % 7
-  date.setDate(date.getDate() - day)
-  const pad = (value) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
+import { ApiError } from './http-errors.js'
+import { parseTime, weekKey } from './time-bucket.js'
 
 function selectSessions(manifest, query = {}) {
   let rows = manifest?.sessions ?? []
@@ -132,10 +104,10 @@ export function buildOverview(manifest, recordsById, query = {}) {
   const failures = sum(row => row.failures)
   const completed = sum(row => row.completed)
   const duplicates = sum(row => row.duplicates)
-  const catalogMessages = sum(row => row.catalog?.messages)
-  const catalogRevisions = sum(row => row.catalog?.revisions)
-  const catalogChars = sum(row => row.catalog?.chars)
-  const exposureSessions = selected.filter(row => (row.catalog?.messages ?? 0) > 0)
+  const catalogMessages = sum(row => row.catalogMessages)
+  const catalogRevisions = sum(row => row.catalogRevisions)
+  const catalogChars = sum(row => row.catalogChars)
+  const exposureSessions = selected.filter(row => (row.catalogMessages ?? 0) > 0)
   const triggeredSessions = selected.filter(row => (row.loads ?? 0) + (row.userLoads ?? 0) > 0)
 
   const trendMap = new Map()
@@ -161,7 +133,7 @@ export function buildOverview(manifest, recordsById, query = {}) {
     .slice(0, 20)
     .map(row => ({ name: row.name, exposures: row.exposures, description: row.description, source: row.source }))
 
-  const withActivity = selected.filter(row => (row.catalog?.messages ?? 0) > 0 || (row.loads ?? 0) + (row.userLoads ?? 0) > 0)
+  const withActivity = selected.filter(row => (row.catalogMessages ?? 0) > 0 || (row.loads ?? 0) + (row.userLoads ?? 0) > 0)
   // republish 是「相邻目录哈希变化」的和，不是「目录消息数 − 会话数」。
   // 后者的语义是「同会话重复发布」，把「整表重发但内容没变」也算进去；
   // 设计文档（observer-facts-design.md:74）要求同哈希不计，所以直接对
@@ -185,8 +157,8 @@ export function buildOverview(manifest, recordsById, query = {}) {
     exposureSessions: exposureSessions.length,
     inCatalogTriggeredSessions: inCatalogTriggered,
     triggeredSessions: triggeredSessions.length,
-    triggerRate: ratioOf(inCatalogTriggered, exposureSessions.length),
-    failureRate: ratioOf(failures, completed),
+    triggerRate: ratio(inCatalogTriggered, exposureSessions.length),
+    failureRate: ratio(failures, completed),
   }
 
   return {
@@ -222,11 +194,6 @@ export function buildOverview(manifest, recordsById, query = {}) {
 }
 
 /** 与 summarize.ratio 同形状，但只在 views 内部用，避免调用方各写一套。 */
-function ratioOf(numerator, denominator) {
-  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) return null
-  return { numerator, denominator, value: numerator / denominator }
-}
-
 /**
  * 会话列表。行直接取自清单（`metrics.sessionRow()` 的输出），
  * 所以列表里的 loads/failures 与总览求和天然一致，不需要再算一遍。
@@ -362,6 +329,7 @@ function coverageOf(record) {
 /**
  * 单会话。返回整个落盘记录（已瘦身，不含正文），外加：
  * - `catalogs[].isFirst/isLast` 让页面标出「首次目录」和「最后一次」；
+ * - `record.instances[].catalogEvidence` 每个实例的目录证据，客户端只负责渲染；
  * - `sentences.instances` 每个实例五段句，前端不再自己拼文案；
  * - 每条 evidence 说明这一页的数字属于哪一档证据。
  */
@@ -369,15 +337,19 @@ export function buildSessionView(manifest, recordsById, id) {
   const record = recordsById.get(id)
   if (!record) throw new ApiError(404, 'not_found', `未知会话：${id}`)
   const summaryRow = (manifest?.sessions ?? []).find(row => row.id === id) ?? null
+  // 目录证据必须在后端算好：客户端没有 lib/ 的 import 能力，只渲染 evidence 对象。
+  // 光在 map 里补字段还不够——补出来的数组必须随 `record.instances` 一起返回，
+  // 否则客户端读到的仍是原始实例，`catalogEvidence` 是 undefined，徽标直接消失。
   const instances = (record.instances ?? []).map(instance => ({
     ...instance,
-    sentences: instanceSentences(instance),
+    catalogEvidence: catalogEvidence(instance.catalog),
   }))
   const coverage = coverageOf(record)
   const captured = Boolean(coverage)
   return {
     record: {
       ...record,
+      instances,
       catalogs: (record.catalogs ?? []).map((catalog, index, list) => ({
         ...catalog,
         isFirst: index === 0,
@@ -396,7 +368,7 @@ export function buildSessionView(manifest, recordsById, id) {
         loads: record.counts?.loads,
         failures: record.counts?.failures,
       }),
-      instances: instances.map(instance => instance.sentences),
+      instances: instances.map(instance => instanceSentences(instance)),
     },
     evidence: [
       { evidence: fact('log'), text: '时间线、实例窗口、失败与耗时来自会话日志事件。' },
@@ -461,6 +433,8 @@ export function buildInstanceView(manifest, recordsById, sessionId, instanceId) 
   return {
     session: { id: sessionId, title: summary?.title ?? record.session?.title ?? null, project: summary?.project ?? null },
     instance,
+    // 目录关系是实例行上唯一需要现场推导的证据，推导留在这里。
+    catalogEvidence: catalogEvidence(instance.catalog),
     capture: { coverage, evidence: coverageEvidence(captured ? 'captured' : 'not-captured') },
     captured,
     notice: captureNotice(captured),
@@ -486,7 +460,10 @@ export function buildInstanceView(manifest, recordsById, sessionId, instanceId) 
           { key: '结果事件', value: instance.load?.resultSeq == null ? '未完成（没有结果事件）' : `#${instance.load.resultSeq}`, evidence: fact('log') },
           { key: '状态', value: instance.load?.ok == null ? '未完成' : instance.load.ok ? '成功' : '失败', evidence: fact('log') },
           { key: '注入字符', value: instance.load?.chars == null ? UNAVAILABLE : String(instance.load.chars), evidence: instance.load?.chars == null ? missing('unavailable') : fact('log') },
-          { key: '耗时', value: instance.load?.ms == null ? UNAVAILABLE : `${instance.load.ms} 毫秒`, evidence: instance.load?.ms == null ? missing('unavailable') : fact('capture') },
+          // 耗时两个来源都可能：采集行记的是插件自己量的，日志里则是
+          // 「结果事件时间 − 调用事件时间」。一律标 capture 会让纯日志会话
+          // 的耗时假装成采集事实，所以跟着实例的档位走。
+          { key: '耗时', value: instance.load?.ms == null ? UNAVAILABLE : `${instance.load.ms} 毫秒`, evidence: instance.load?.ms == null ? missing('unavailable') : loadEvidence },
           { key: '内容哈希', value: instance.load?.contentHash ?? UNAVAILABLE, evidence: instance.load?.contentHash ? fact('log') : missing('unavailable') },
           {
             key: '来源',

@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { boot, snapshot, SESSION_ID } from './helpers/host-harness.mjs'
-import { scanBanned } from '../src/lib/summarize.js'
+import { scanBanned } from './helpers/copy-policy.mjs'
 
 const CLIENT_FILE = 'src/client.js'
 const NS = 'dsh-skill-review'

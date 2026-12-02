@@ -7,20 +7,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  BANNED,
-  TIERS,
   UNAVAILABLE,
   UNOBSERVABLE,
-  assertNoBanned,
   instanceSentences,
   num,
   overviewSummary,
-  pct,
   profileSummary,
   ratio,
-  scanBanned,
   sessionSummary,
 } from '../src/lib/summarize.js'
+import { BANNED, TIERS, assertNoBanned, pct, scanBanned } from './helpers/copy-policy.mjs'
 
 const BANNED_WORDS = ['导致', '带来', '促成', '因为', '所以', '证明', '说明', '显著提升']
 

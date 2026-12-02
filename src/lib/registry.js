@@ -7,11 +7,7 @@
  *
  * @module lib/registry
  */
-import crypto from 'node:crypto'
-
-export function sha256(text) {
-  return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex')
-}
+import { sha256 } from './text.js'
 
 /** 只保留能代表「注册表里这个技能是谁」的字段；不搬整份 content。 */
 export function normalizeSkillRow(skill) {

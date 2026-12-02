@@ -18,8 +18,8 @@ import {
   UNAVAILABLE,
   UNOBSERVABLE,
   captureNotice,
-  captureOnly,
 } from '../src/lib/summarize.js'
+import { captureOnly } from './helpers/copy-policy.mjs'
 import { coverageEvidence, evidenceKey, fact, inference, isEvidence, missing } from '../src/lib/evidence.js'
 import { boot, call, API_PREFIX } from './helpers/host-harness.mjs'
 

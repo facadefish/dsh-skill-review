@@ -6,7 +6,8 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeSession, sha256 } from '../src/lib/parse.js'
+import { analyzeSession } from '../src/lib/parse.js'
+import { sha256 } from '../src/lib/text.js'
 import { buildManifest, sessionRow } from '../src/lib/metrics.js'
 import { countInstances, failureRate } from '../src/lib/instances.js'
 import { safeId, sessionFile, untriggeredSkills } from '../src/lib/indexer.js'
@@ -67,15 +68,13 @@ test('sessionRow：标题兜底、能力标记、重复与无活动计数', () =
   assert.equal(rowView.project, 'demo')
   assert.equal(rowView.cwd, 'C:\\proj\\demo')
   assert.match(rowView.title, /^demo · \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
-  assert.deepEqual(rowView.caps, ['catalog', 'model', 'capture'])
   assert.deepEqual(rowView.skills, ['alpha'])
-  // catalog.messages 是「收到过几条目录事件」，catalog.revisions 是
+  // catalogMessages 是「收到过几条目录事件」，catalogRevisions 是
   // 「内容真正变过几次」。两者必须分开：同一份目录重发两次，
   // messages 涨到 2，revisions 仍是 1。
-  assert.equal(rowView.catalog.messages, 1)
-  assert.equal(rowView.catalog.revisions, 1)
-  assert.equal(rowView.catalog.entries, 2)
-  assert.equal(rowView.catalog.chars, 4)
+  assert.equal(rowView.catalogMessages, 1)
+  assert.equal(rowView.catalogRevisions, 1)
+  assert.equal(rowView.catalogChars, 4)
   assert.equal(rowView.loads, 1)
   assert.equal(rowView.userLoads, 0)
   assert.equal(rowView.failures, 0)
@@ -94,7 +93,6 @@ test('sessionRow：标题兜底、能力标记、重复与无活动计数', () =
   const noTitle = sessionRow({ session: { id: 'x', cwd: '' }, counts: {}, catalogs: [], instances: [] }, {})
   assert.equal(noTitle.project, '未命名项目')
   assert.match(noTitle.title, /^未命名项目 · /)
-  assert.deepEqual(noTitle.caps, [])
 })
 
 test('buildManifest：曝光/触发/注入字符与未触发技能', () => {
@@ -110,7 +108,7 @@ test('buildManifest：曝光/触发/注入字符与未触发技能', () => {
   record.capture = { coverage: { fromSeq: 1, toSeq: 99, since: 100 } }
   const manifest = buildManifest([record], { builtAt: 123, registry })
 
-  assert.equal(manifest.schemaVersion, 3)
+  assert.equal(manifest.schemaVersion, 4)
   assert.equal(manifest.builtAt, 123)
   assert.equal(manifest.captureSince, 100)
   assert.equal(manifest.registryHash, 'reg-hash')
@@ -214,7 +212,7 @@ test('mergeCapture：采集补字段、补缺失调用、哈希冲突记 note', 
   assert.ok(beta.notes.includes('仅采集记录（日志里没有这次调用）'))
   assert.equal(merged.counts.instances, 2)
   assert.equal(merged.counts.loads, 2)
-  assert.equal(merged.counts.catalogs, 1)
+  assert.equal(merged.counts.catalogMessages, 1)
 
   // 空采集行不改动记录
   const untouched = analyzeSession(HEADER, events(), {})
