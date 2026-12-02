@@ -160,6 +160,57 @@ test('有采集行时 republish 仍按哈希，不被采集条数覆盖', async 
   assert.equal(overview.kpis.republish, 0, '总览必须跟着同一口径')
 })
 
+/** 一条用户 `/alpha` 调用、没有模型加载的最小日志。 */
+function writeInvocationLog(file, sessionId) {
+  const header = { type: 'session', version: 4, id: sessionId, createdAt: BASE, cwd: 'C:\\\\proj\\\\smoke', isSeeded: false }
+  const lines = [
+    JSON.stringify(header),
+    JSON.stringify({ type: 'turn/start', seq: 1, time: BASE + 10, data: { turn: 1 } }),
+    JSON.stringify({
+      type: 'user/message',
+      seq: 2,
+      time: BASE + 20,
+      data: { content: [{ type: 'text', text: '/alpha 写一份说明' }], source: { kind: 'skill-invocation', name: 'alpha', form: 'slash' } },
+    }),
+    JSON.stringify({ type: 'turn/end', seq: 3, time: BASE + 30, data: { turn: 1 } }),
+  ]
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, zlib.zstdCompressSync(Buffer.from(`${lines.join('\n')}\n`, 'utf8')))
+}
+
+test('有采集行时 userLoads 只有一套口径', async (t) => {
+  // mergeCapture() 曾经用 record.invocations.length 覆盖 userLoads，而清单行用
+  // countInstances(instances).userLoads。采集补进来的用户调用只进了 invocations、
+  // 没进实例，于是同一个会话在会话页与清单里显示两个不同的数。
+  const host = await boot({ root: '.tmp/unit-api-userloads-capture' })
+  t.after(() => host.handle.stop())
+
+  writeInvocationLog(host.logFile, host.sessionId)
+  // 采集行：一次日志里没有的用户调用（日志被截断时才会出现）。
+  const captureDir = path.join(host.dataDir, 'capture')
+  fs.mkdirSync(captureDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(captureDir, `${host.sessionId}.jsonl`),
+    JSON.stringify({ t: 'invoke', seq: 40, time: BASE + 400, turn: 2, name: 'gamma', form: 'slash', chars: 12 }) + '\n',
+    'utf8',
+  )
+
+  await host.handle.indexer.refresh({ mode: 'full' })
+  await host.handle.indexer.waitForIdle()
+  const overview = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
+  const sessions = (await call(host.handle, { url: `${API_PREFIX}/sessions` })).json
+  const session = (await call(host.handle, { url: `${API_PREFIX}/session?id=${host.sessionId}` })).json
+  const row = sessions.rows.find(item => item.id === host.sessionId)
+
+  assert.equal(session.record.counts.userLoads, 2, '日志 1 次 + 采集 1 次')
+  assert.equal(row.userLoads, 2, '清单行必须与记录同口径')
+  assert.equal(overview.kpis.userLoads, 2, '总览必须与记录同口径')
+  assert.ok(
+    session.record.instances.some(item => item.trigger.kind === 'user' && item.skill === 'gamma'),
+    '采集补的用户调用要进实例列表，否则页面上看不到这次调用',
+  )
+})
+
 test('部分采集的实例返回稳定缺失代码', () => {
   assert.deepEqual(missing('not-captured'), {
     kind: 'missing', source: null, reason: 'not-captured', at: null,

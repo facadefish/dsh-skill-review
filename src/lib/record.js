@@ -10,7 +10,8 @@
  * @module lib/record
  */
 import { SCHEMA_VERSION } from './config.js'
-import { republishCount } from './catalog.js'
+import { republishCount, catalogAt } from './catalog.js'
+import { countInstances } from './instances.js'
 
 /**
  * 采集覆盖区间：全部采集行的 seq 范围与最早事件时间。
@@ -295,6 +296,63 @@ export function mergeCapture(record, captureRows) {
     })
     notes.push(`采集补加载 #${load.seq}`)
   }
+  // 日志里没有的用户调用，与上面的「采集补加载」对称，也补一条最小实例。
+  // 实例是调用计数的唯一来源：只补 invocations 不补实例，`userLoads` 就会在
+  // 「有采集行」时按 invocations 数、在「没有采集行」时按实例数，同一个会话
+  // 在会话页与清单里显示两个值。
+  const knownUserSeqs = new Set(
+    instances.filter(instance => instance.trigger?.kind === 'user').map(instance => instance.trigger.seq),
+  )
+  for (const invoke of record.invocations) {
+    if (knownUserSeqs.has(invoke.seq)) continue
+    const chars = Number.isFinite(invoke.chars) ? invoke.chars : 0
+    instances.push({
+      id: `i-${invoke.seq}`,
+      skill: invoke.name,
+      trigger: {
+        kind: 'user',
+        callId: null,
+        args: null,
+        seq: invoke.seq,
+        time: invoke.time ?? null,
+        turn: invoke.turn ?? null,
+        step: invoke.step ?? null,
+        userSeq: null,
+        assistantSeq: null,
+      },
+      catalog: catalogAt(record.catalogs, record.compactions, invoke.seq, invoke.name),
+      load: {
+        seq: invoke.seq,
+        resultSeq: null,
+        ok: true,
+        error: null,
+        ms: null,
+        chars,
+        contentHash: invoke.contentHash ?? null,
+        version: null,
+        resourceBase: null,
+        source: null,
+        provider: null,
+        path: null,
+        emptyContent: chars < 20,
+        tier: 'capture',
+      },
+      moment: {
+        turn: invoke.turn ?? null,
+        step: invoke.step ?? null,
+        planMode: null,
+        todos: [],
+        userText: '',
+        assistantText: '',
+      },
+      impact: { window: { fromSeq: invoke.seq, toSeq: null }, nextAssistantSeq: null, assistantExcerpt: '', assistantChars: 0, toolsAfter: [], files: [], carryOver: [], compactedAt: null },
+      activity: 'pending',
+      notes: ['仅采集记录（日志里没有这次调用）'],
+      tier: 'capture',
+    })
+    notes.push(`采集补用户调用实例 #${invoke.seq}`)
+  }
+
   record.instances = instances.sort((a, b) => (a.trigger?.seq ?? 0) - (b.trigger?.seq ?? 0))
 
   record.counts = {
@@ -305,8 +363,9 @@ export function mergeCapture(record, captureRows) {
     // 这里就会把 parse.js 按哈希算出的结果覆盖成「带 update 的条数」。
     republish: republishCount(record.catalogs),
     catalogChars: record.catalogs.reduce((sum, row) => sum + (row.chars ?? 0), 0),
-    loads: record.instances.filter(instance => instance.trigger?.kind !== 'user').length,
-    userLoads: record.invocations.length,
+    // 实例相关的计数一律由 countInstances() 重算：补进来的采集实例也要计入，
+    // 否则 counts.completed / userLoads 会停在合并前的值。
+    ...countInstances(record.instances),
     results: record.results?.length ?? 0,
     instances: record.instances.length,
   }

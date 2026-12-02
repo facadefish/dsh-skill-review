@@ -2,6 +2,16 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，版本号遵循语义化版本。
 
+## [Unreleased]
+
+### Fixed
+
+- 采集补进来的用户调用现在也会生成实例，`counts` 一律由 `countInstances()` 重算：以前采集过的会话里，`userLoads` 在记录里按 `invocations` 条数算、在清单行里按实例数算，同一个会话会显示两个值，页面上也看不到这次调用。
+
+### Changed
+
+- `AGENTS.md` 恢复完整规则（仓库形态、必跑命令、七条不变量、隐私红线、改动边界、提交规范），并补上「同一事实只有一个字段名、一个公式、一处定义」。
+
 ## [0.3.0] - 2026-11-26
 
 ### Added
