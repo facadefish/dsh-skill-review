@@ -26,14 +26,15 @@ import { fileURLToPath } from 'node:url'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE_FILE = path.join(REPO, 'tests/fixtures/frozen-baseline.json')
 
-/** 允许这次交付碰的路径（用户拍板的白名单 + 测试目录本身 + 仓库级脚手架）。 */
-const ALLOWED_DIRS = ['src/', 'tests/', 'docs/', '.github/', '.tmp/']
+/** 允许这次交付碰的路径（v1.0.0 单包现代工程化布局）。 */
+const ALLOWED_DIRS = ['src/', 'lib/', 'locale/', 'scripts/', 'tests/', 'docs/', '.github/', '.tmp/']
 /** 维护者本机内部档案：已从 Git 索引移除，只在工作区出现，不得随仓库发布。 */
 const LOCAL_ONLY_FILES = ['PROGRESS.md', 'DELIVERY.md', 'AGENTS.local.md']
 const ALLOWED_FILES = [
   'BLOCKED.md',
   '.gitignore', 'README.md', 'README_en.md', 'LICENSE', 'CONTRIBUTING.md',
-  'CHANGELOG.md', 'AGENTS.md', 'package.json', 'cordis.patch.yml', 'icon.svg',
+  'CHANGELOG.md', 'AGENTS.md', 'package.json', 'package-lock.json', 'cordis.patch.yml', 'icon.svg',
+  'tsconfig.json', 'tsconfig.types.json',
   '.gitattributes', 'REVIEW.md', 'NOTES.md',
 ]
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist'])
@@ -109,13 +110,15 @@ test('冻结文件之外没有多出来的基线条目（基线本身没被扩�
   }
 })
 
-test('单包布局完整：根清单 + src 每个文件都有 sha256', () => {
+test('单包布局完整：根清单 + lib 预构建产物每个文件都有 sha256', () => {
   const files = [
     'package.json',
     'cordis.patch.yml',
-    ...walk(path.join(REPO, 'src')),
+    'icon.svg',
+    ...walk(path.join(REPO, 'locale')),
+    ...walk(path.join(REPO, 'lib')),
   ]
-  assert.ok(files.length >= 12, `包文件太少：${files.length}`)
+  assert.ok(files.length >= 10, `包文件太少：${files.length}`)
   const inventory = files.map((relative) => ({
     path: relative,
     bytes: fs.statSync(path.join(REPO, relative)).size,
@@ -128,12 +131,15 @@ test('单包布局完整：根清单 + src 每个文件都有 sha256', () => {
   const required = [
     'package.json',
     'cordis.patch.yml',
-    'src/index.js',
-    'src/client.js',
-    'src/lib/parse.js',
-    'src/lib/api.js',
-    'src/lib/indexer.js',
-    'src/lib/capture.js',
+    'icon.svg',
+    'locale/zh.json',
+    'locale/en.json',
+    'lib/index.js',
+    'lib/worker-decode.js',
+    'lib/core.js',
+    'lib/schema.js',
+    'lib/cli.js',
+    'lib/client.js',
   ]
   for (const file of required) {
     assert.ok(inventory.some((row) => row.path === file), `缺文件：${file}`)

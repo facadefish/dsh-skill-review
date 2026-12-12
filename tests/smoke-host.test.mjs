@@ -12,9 +12,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import zlib from 'node:zlib'
-import { apply } from '../src/index.js'
-import { API_PREFIX, createApi } from '../src/lib/api.js'
-import { normalizeSkillRow, registryDigest } from '../src/lib/registry.js'
+import { apply } from '../lib/index.js'
+import { API_PREFIX, createApi } from '../lib/index.js'
+import { normalizeSkillRow, registryDigest } from '../lib/index.js'
 
 const SESSION_ID = 'session-smoke-0001'
 const CWD = 'C:\\proj\\smoke'
@@ -193,10 +193,10 @@ test('apply 在假宿主上注册唯一一条前缀路由，卸载后清空', as
   assert.equal(typeof route.handler, 'function')
   assert.equal(env.handle.api.routes.length, 1)
   assert.equal(env.handle.api.routes[0].path, API_PREFIX)
-  // 五个 effect 都挂上了，且都给了 label
-  assert.equal(env.effects.length, 5)
+  // 六个 effect 都挂上了（采集 / 注册表 / skills:change / SQLite 索引 / API / Cordis Service），且都给了 label
+  assert.equal(env.effects.length, 6)
   for (const effect of env.effects) assert.equal(typeof effect.label, 'string')
-  assert.equal(env.effects.filter((e) => e.dispose).length, 5, '每个 effect 都应返回 disposer')
+  assert.equal(env.effects.filter((e) => e.dispose).length, 6, '每个 effect 都应返回 disposer')
   // 卸载：按 cordis 的方式反序执行 effect 的 disposer
   env.unload()
   assert.equal(env.registered.length, 0)
@@ -552,23 +552,28 @@ test('取消 full refresh 不覆盖上一份完整 manifest', async (t) => {
   assert.equal(indexer.getSession(SESSION_ID).session.id, SESSION_ID)
 })
 
-test('旧 schema 的清单视为不可读，下次刷新全量重建', async (t) => {
+test('旧 schema 的 SQLite 索引视为不可读，下次刷新全量重建', async (t) => {
   const env = await boot()
-  t.after(() => env.handle.stop())
-  const indexer = env.handle.indexer
-  const layout = indexer.layout
+  const layout = env.handle.indexer.layout
+  env.handle.stop()
 
-  // 模拟升级前留下的 schema 2 清单：读得出来，但格式契约已经变了。
-  fs.writeFileSync(layout.manifest, JSON.stringify({ schemaVersion: 2, builtAt: 1, sessions: [{ id: SESSION_ID }], skills: [], totals: {} }))
-  fs.writeFileSync(layout.meta, JSON.stringify({ schemaVersion: 2, builtAt: 1, captureSince: 1, sessions: {} }))
+  // 模拟升级前留下的 schema 2 派生库：PRAGMA user_version 不匹配时自动清空重建。
+  const { DatabaseSync } = await import('node:sqlite')
+  const rawDb = new DatabaseSync(layout.db)
+  rawDb.exec('PRAGMA user_version = 2')
+  rawDb.close()
 
-  indexer.load()
-  assert.equal(indexer.isReady(), false, '旧 schema 不应被当作可用清单')
-  assert.equal(indexer.getSession(SESSION_ID), null, '旧清单的记录集也不该被信任')
+  const env2 = makeCtx()
+  const handle2 = apply(env2.ctx, {
+    dataDir: DATA_DIR,
+    sessionsRoot: SESSIONS_DIR,
+    capture: { enabled: true },
+    index: { autoRefresh: false },
+  })
+  t.after(() => handle2.stop())
 
-  indexer.refresh('full')
-  await indexer.waitForIdle()
-  assert.equal(indexer.isReady(), true)
-  assert.equal(indexer.getManifest().schemaVersion, 5)
-  assert.equal(indexer.getSession(SESSION_ID).session.id, SESSION_ID)
+  await handle2.indexer.waitForIdle()
+  assert.equal(handle2.indexer.isReady(), true)
+  assert.equal(handle2.indexer.getManifest().schemaVersion, 6)
+  assert.equal(handle2.indexer.getSession(SESSION_ID).session.id, SESSION_ID)
 })

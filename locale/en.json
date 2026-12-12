@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Skill Review",
+    "description": "Local-first skill observability & deterministic workflow plugin for DeepSeek Harness: RFC 8878 frame decoder + SQLite index, precision telemetry dashboard, live right-sidebar companion, revision diff, diagnostic prompts, and standalone CLI.",
+    "detail": "README_en.md"
+  }
+}

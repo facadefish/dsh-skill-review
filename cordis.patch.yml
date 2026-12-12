@@ -1,3 +1,9 @@
+# dsh-skill-review bundle patch
+#
+# Aggregate double-mount guard: if an umbrella bundle already mounts
+# `dsh-skill-review` under another id, back this entry off so /api/dsh-skill-review
+# is never registered twice at boot.
 - insert:
     - id: dsh-skill-review
       name: dsh-skill-review
+      disabled: !!js "[...ctx.loader.entries()].some((e) => e.options.name === 'dsh-skill-review' && e.options.id !== 'dsh-skill-review' && !e.disabled)"

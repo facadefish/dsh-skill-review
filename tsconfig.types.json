@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "declarationDir": "./lib/types",
+    "rootDir": "./src"
+  },
+  "include": [
+    "src/schema/**/*.ts",
+    "src/core/**/*.ts",
+    "src/adapters/**/*.ts",
+    "src/storage/**/*.ts",
+    "src/host/**/*.ts"
+  ]
+}

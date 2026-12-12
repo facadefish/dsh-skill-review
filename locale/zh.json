@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "技能审查 (Skill Review)",
+    "description": "本机优先的 DSH 技能可观测性与确定性工作流插件：RFC 8878 帧解码 + SQLite 派生索引、全屏精密仪表盘、会话右侧栏实时监测、版本/时间窗对照 Diff、诊断 Prompt 与独立 CLI 审计。",
+    "detail": "README.md"
+  }
+}

@@ -1,23 +1,20 @@
-/**
- * 纯函数单测：配置归一化（零依赖手写，替代 schemastery）。
- * 运行：node --test --test-isolation=none test/unit-config.test.mjs
- */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULTS, PLUGIN_ID, PLUGIN_VERSION, SCHEMA_VERSION, layout, normalizeConfig, resolveDshHome } from '../src/lib/config.js'
+import { DEFAULTS, PLUGIN_ID, PLUGIN_VERSION, SCHEMA_VERSION, layout, normalizeConfig, resolveDshHome } from '../lib/index.js'
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
-test('PLC 身份与默认值就这几个', () => {
+test('插件身份与默认值', () => {
   assert.equal(PLUGIN_ID, 'dsh-skill-review')
-  assert.equal(PLUGIN_VERSION, '0.3.0')
-  assert.equal(SCHEMA_VERSION, 5)
-  assert.deepEqual(DEFAULTS.capture, { enabled: true })
-  // 观察器没有 AI 配置：删掉一个从没接通的开关，比留着一个假开关更诚实。
+  assert.equal(PLUGIN_VERSION, '1.0.0')
+  assert.equal(SCHEMA_VERSION, 6)
+  assert.equal(DEFAULTS.capture.enabled, true)
   assert.equal('ai' in DEFAULTS, false)
   assert.equal(DEFAULTS.index.autoRefresh, true)
+  assert.equal(DEFAULTS.agentTool.enabled, false)
+  assert.equal(DEFAULTS.ui.showRightSidebarTab, true)
 })
 
 test('$DSH_HOME 优先，否则 ~/.dsh', () => {
@@ -31,11 +28,11 @@ test('空配置落到 $DSH_HOME 下的固定位置', () => {
   assert.equal(config.dshHome, path.resolve('C:\\dsh'))
   assert.equal(config.dataDir, path.join(path.resolve('C:\\dsh'), 'skill-review'))
   assert.equal(config.sessionsRoot, path.join(path.resolve('C:\\dsh'), 'sessions'))
-  assert.deepEqual(config.capture, { enabled: true })
+  assert.equal(config.capture.enabled, true)
   assert.equal('ai' in config, false)
   assert.equal(config.index.autoRefresh, true)
   assert.equal(config.index.maxSessions, 5000)
-  // 没有 DSH_HOME 时用 home/.dsh
+  assert.equal(config.agentTool.enabled, false)
   const fallback = normalizeConfig({}, { env: {}, home: 'C:\\Users\\x', cwd: 'C:\\work' })
   assert.equal(fallback.dataDir, path.join('C:\\Users\\x', '.dsh', 'skill-review'))
 })
@@ -69,12 +66,12 @@ test('布尔宽容：字符串/数字都认，垃圾回默认', () => {
   }
 })
 
-test('ai 开关与模型名；未知字段丢弃；非对象回默认', () => {
+test('未知字段丢弃；非对象回默认', () => {
   const config = normalizeConfig(
     { 未知字段: 1, capture: 'not-an-object' },
     { env: {}, home: 'C:\\Users\\x', cwd: 'C:\\work' },
   )
-  assert.deepEqual(config.capture, { enabled: true })
+  assert.equal(config.capture.enabled, true)
   assert.ok(!('未知字段' in config))
 
   for (const raw of [null, undefined, 42, 'x', []]) {
@@ -91,29 +88,28 @@ test('index.maxSessions 只认正数', () => {
   assert.equal(normalizeConfig({ index: { maxSessions: 12.9 } }, opts).index.maxSessions, 12)
   assert.equal(normalizeConfig({ index: { maxSessions: 0 } }, opts).index.maxSessions, 5000)
   assert.equal(normalizeConfig({ index: { maxSessions: -3 } }, opts).index.maxSessions, 5000)
-  assert.equal(normalizeConfig({ index: { maxSessions: '20' } }, opts).index.maxSessions, 5000)
+  assert.equal(normalizeConfig({ index: { maxSessions: '20' } }, opts).index.maxSessions, 20)
   assert.equal(normalizeConfig({ index: { autoRefresh: 'off' } }, opts).index.autoRefresh, false)
 })
 
-test('layout 是数据目录内的固定六处', () => {
+test('layout 包含 SQLite 索引库与采集目录', () => {
   const dataDir = path.resolve('C:\\data\\skill-review')
-  assert.deepEqual(layout(dataDir), {
-    root: dataDir,
-    meta: path.join(dataDir, '_meta.json'),
-    manifest: path.join(dataDir, 'manifest.json'),
-    sessions: path.join(dataDir, 'sessions'),
-    capture: path.join(dataDir, 'capture'),
-  })
+  const lay = layout(dataDir)
+  assert.equal(lay.root, dataDir)
+  assert.equal(lay.db, path.join(dataDir, 'index.sqlite'))
+  assert.equal(lay.capture, path.join(dataDir, 'capture'))
+  assert.equal(lay.token, path.join(dataDir, 'token'))
 })
 
-test('0.3.0 只保留观察器配置和单宿主范围', () => {
-  const config = normalizeConfig({}, { env: {}, home: '/home/example', cwd: '/work' })
-  assert.equal(SCHEMA_VERSION, 5)
-  assert.equal('ai' in config, false)
-  assert.equal('cacheAi' in layout(config.dataDir), false)
-  assert.equal(pkg.version, '0.3.0')
-  assert.equal(pkg.engines.dsh, '>=0.2.1-rc.2 <0.3.0')
-  // 双版本分发包的入口一并撤掉：仓库里只剩一条代码线。
-  assert.equal(pkg.scripts['legacy:sync'], undefined)
-  assert.equal(pkg.scripts['dist:build'], undefined)
+test('1.0.0 公开包清单与 DSH 0.2.2 / 0.2.3 兼容声明', () => {
+  assert.equal(pkg.version, '1.0.0')
+  assert.equal(pkg.private, undefined)
+  assert.equal(pkg.publishConfig?.access, 'public')
+  assert.equal(pkg.dsh?.manifestVersion, 1)
+  assert.equal(pkg.dsh?.compatibility?.dshReleases, undefined, '不声明宿主不读取的假字段 dshReleases')
+  assert.equal(pkg.engines.dsh, '>=0.2.2-rc.1 <0.3.0', 'engines.dsh 精确覆盖 0.2.2/0.2.3，不误覆盖未验证的 0.3.x')
+  assert.deepEqual(pkg.dsh?.client?.inject, ['@deepseek-ai/dsh-client-ui-slots', '@deepseek-ai/dsh-client-locale'])
+  assert.equal(pkg.exports['./icon'], './icon.svg')
+  assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')
+  assert.equal(pkg.bin['dsh-skill-review'], './lib/cli.js')
 })

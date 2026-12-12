@@ -13,11 +13,11 @@ import {
   interpretSkillArguments,
   projectOf,
   skillNameFromArguments,
-} from '../src/lib/parse.js'
-import { catalogDigest } from '../src/lib/catalog.js'
-import { blankRanges } from '../src/lib/instances.js'
-import { extractContent, resourceBaseOf, sha256, textOf, versionOf } from '../src/lib/text.js'
-import { decodeZstdFrames, parseJsonLines } from '../src/lib/logfile.js'
+} from '../lib/core.js'
+import { catalogDigest } from '../lib/core.js'
+import { blankRanges } from '../lib/core.js'
+import { extractContent, resourceBaseOf, sha256, textOf, versionOf } from '../lib/core.js'
+import { decodeZstdFrames, parseJsonLines } from '../lib/core.js'
 import zlib from 'node:zlib'
 
 const HEADER = { type: 'session', version: 4, id: 's-synth', createdAt: 1_700_000_000_000, cwd: 'C:\\proj\\demo', isSeeded: false }

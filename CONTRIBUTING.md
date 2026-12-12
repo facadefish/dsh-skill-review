@@ -2,20 +2,20 @@
 
 ## 先读这三条
 
-1. **插件目录是宿主正在用的代码**：`src/` 通过 `link:` 被宿主引用。不要为了跑测试去安装、卸载、禁用插件，也不要在开发过程中写 `~/.dsh` 下除插件数据目录以外的内容。
+1. **预构建产物与源码同仓**：源码在 `src/`（严格 TypeScript），`npm run build` 产出 `lib/` 与 `lib/types/**/*.d.ts`。宿主通过 `link:` 加载 `lib/`。不要在开发测试中写 `~/.dsh` 下除 `.tmp/` 外的任何目录。
 2. **冻结文件只读**：`scan-skills.mjs`、`docs/specs/` 下的两份规格、`tests/fixtures/frozen-baseline.json` 是评测基线的一部分，改它们等于改考卷。
 3. **真实数据不入库**：不要提交真实 session id、本机盘符路径、项目名，或包含它们的扫描快照。需要复现请用 `tests/fixtures/corpus/` 的合成语料。
 
 ## 开发流程
 
 ```bash
-npm test          # 全量，默认并行
-npm run test:ci   # 全量，单并发（与 CI 一致，提交前至少跑一次）
+npm test          # 先 build 再并行跑全量测试
+npm run test:ci   # typecheck + build + 全量单并发测试 + pack:check（含 tarball/CLI/tsc 消费方冒烟）
 ```
 
 - 新增行为先加用例；修口径先改断言并说明理由。
 - 测试产物统一落在 `.tmp/`，不要写到仓库根目录或用户目录。
-- 改动 `lib/api.js` 的鉴权逻辑时，同步补 `tests/unit-auth.test.mjs` 的四种场景（坏 Origin、跨站、无 Origin、token 缺失/正确）。
+- 改动 `src/host/api.ts` 的鉴权逻辑时，同步补 `tests/unit-auth.test.mjs` 的全部场景（坏 Origin、`getOrigin` 缺失/抛错 403、跨站、无 Origin、token 缺失/正确/写入失败 503）。
 
 ## 提交与 PR
 

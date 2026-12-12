@@ -11,9 +11,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { apply } from '../src/index.js'
-import { defaultDataDir } from '../src/lib/config.js'
-import { adoptLegacyDataDir, LEGACY_DATA_DIR_NAME } from '../src/lib/datadir.js'
+import { apply } from '../lib/index.js'
+import { defaultDataDir } from '../lib/index.js'
+import { adoptLegacyDataDir, LEGACY_DATA_DIR_NAME } from '../lib/index.js'
 import { makeCtx } from './helpers/host-harness.mjs'
 
 const TEST_ROOT = path.resolve('.tmp/unit-datadir')
@@ -37,15 +37,16 @@ function seedLegacy() {
 
 const exists = (target) => fs.existsSync(target)
 
-test('新目录不存在、旧目录存在：复制成新目录，旧目录保留', () => {
+test('新目录不存在、旧目录存在：仅复制现役产物，跳过废弃旧缓存，旧目录完整保留', () => {
   reset()
   seedLegacy()
   const result = adoptLegacyDataDir({ dataDir: NEW_DIR, dshHome: DSH_HOME })
   assert.equal(result.migrated, true)
   assert.equal(result.dataDir, NEW_DIR)
   assert.equal(result.warning, null, '成功的迁移不该带 warning')
-  assert.deepEqual(fs.readdirSync(NEW_DIR).sort(), ['_meta.json', 'capture', 'sessions'])
-  assert.equal(fs.readFileSync(path.join(NEW_DIR, 'sessions', 'session-a.json'), 'utf8'), '{"id":"a"}')
+  assert.deepEqual(fs.readdirSync(NEW_DIR).sort(), ['_meta.json', 'capture'])
+  assert.equal(fs.readFileSync(path.join(NEW_DIR, 'capture', 'session-a.jsonl'), 'utf8'), '{"seq":1}\n')
+  assert.equal(exists(path.join(NEW_DIR, 'sessions')), false, '新版不读取旧 sessions/ JSON 缓存，不应同步复制阻塞启动')
   assert.equal(exists(path.join(LEGACY_DIR, 'sessions', 'session-a.json')), true, '旧目录必须原样留着当备份')
   assert.equal(exists(`${NEW_DIR}.migrating`), false, '暂存目录不该残留')
 })
@@ -68,6 +69,7 @@ test('复制失败：删暂存、回退用旧目录并给出 warning', () => {
   seedLegacy()
   const failingFs = {
     existsSync: fs.existsSync,
+    mkdirSync: fs.mkdirSync,
     rmSync: fs.rmSync,
     renameSync: fs.renameSync,
     cpSync() {

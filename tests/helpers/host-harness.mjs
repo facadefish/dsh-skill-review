@@ -8,8 +8,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { apply } from '../../src/index.js'
-import { API_PREFIX } from '../../src/lib/api.js'
+import { apply } from '../../lib/index.js'
+import { API_PREFIX } from '../../lib/index.js'
 
 export { API_PREFIX }
 

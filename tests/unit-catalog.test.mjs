@@ -5,7 +5,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { catalogAt, catalogDigest, republishCount } from '../src/lib/catalog.js'
+import { catalogAt, catalogDigest, republishCount } from '../lib/core.js'
 
 const catalog = (seq, names, update = false) => ({
   seq,

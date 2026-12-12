@@ -11,10 +11,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { boot, call, BASE } from './helpers/host-harness.mjs'
-import { API_PREFIX } from '../src/lib/api.js'
-import { weekKey } from '../src/lib/time-bucket.js'
-import { missing } from '../src/lib/evidence.js'
-import { catalogDigest } from '../src/lib/catalog.js'
+import { API_PREFIX } from '../lib/index.js'
+import { weekKey } from '../lib/core.js'
+import { missing } from '../lib/core.js'
+import { catalogDigest } from '../lib/core.js'
 
 /**
  * 用给定的两批目录条目重写会话日志：两条 skill-catalog 消息，没有调用。
@@ -54,8 +54,9 @@ function writeCatalogLog(file, sessionId, firstEntries, secondEntries) {
 }
 
 const SPEC_ROUTES = [
-  'GET /status', 'POST /refresh', 'GET /job', 'GET /overview', 'GET /skills', 'GET /skill',
-  'GET /sessions', 'GET /session', 'GET /instance', 'POST /dev/rebuild', 'GET /export',
+  'GET /status', 'POST /refresh', 'GET /job', 'GET /jobs', 'GET /overview', 'GET /skills', 'GET /skill',
+  'GET /sessions', 'GET /session', 'GET /instance', 'GET /compare', 'GET /prompt', 'GET /report',
+  'GET /config', 'POST /config', 'POST /dev/rebuild', 'GET /export', 'GET /stream',
 ]
 
 test('路由表覆盖接口契约里的每一条', async (t) => {
@@ -367,11 +368,19 @@ test('刷新作业查到终态，导出不带参数导整份清单', async (t) =
   const exported = await call(host.handle, { url: `${API_PREFIX}/export` })
   assert.equal(exported.status, 200)
   assert.equal(exported.json.kind, 'manifest')
-  assert.equal(Array.isArray(exported.json.manifest.sessions), true)
+  assert.equal(exported.json.redacted, true)
+  assert.equal(exported.headers['x-dsh-skill-review-redacted'], 'true')
+
+  const exportedRaw = await call(host.handle, { url: `${API_PREFIX}/export?raw=1` })
+  assert.equal(exportedRaw.status, 200)
+  assert.equal(exportedRaw.json.kind, 'manifest')
+  assert.equal(exportedRaw.json.redacted, false)
+  assert.equal(Array.isArray(exportedRaw.json.manifest.sessions), true)
 
   const bySession = await call(host.handle, { url: `${API_PREFIX}/export?session=session-smoke-0001` })
   assert.equal(bySession.status, 200)
   assert.equal(bySession.json.kind, 'session')
+  assert.equal(bySession.json.redacted, true)
   assert.match(bySession.headers['content-disposition'] ?? '', /attachment/)
 })
 

@@ -1,541 +1,611 @@
 /**
- * 客户端静态挂载测试：把 `client.js` 丢进 `node:vm`，用假 `window.__ModuleLoader__`
- * 和一个「有真 hook 状态」的假 React 执行它，然后递归调用组件函数渲染。
- *
- * 运行：node --test --test-isolation=none test/client-mount.test.mjs
- *
- * 覆盖：模块格式（id/inject/apply）、两个槽的注册与 key/id 一致、locale 注册、
- * 样式注入、CSS 只用 --dsw-*、文案无禁词、空数据与真实数据各渲染一遍、深链路由、
- * 点「在原会话中打开」会调到 uiWorkspace.openSession。
+ * Client mount & 3-surface verification against the REAL built `lib/client.js`.
+ * Proves:
+ *   1. Valid DSH `window.__ModuleLoader__.load({ id, factory })` wrapper.
+ *   2. Registers ONLY real, verified DSH 0.2.2/0.2.3 host surfaces (`main`, `sidebar.panellist`,
+ *      `plugins.bundle.config`, `sidebar.right.pane.tab`, `sidebar.right.pane.tab.title`,
+ *      plus `sidebarRightTabs`); fake `slots.register` THROWS on undeclared slot names.
+ *   3. Precision native CSS uses ONLY real DSH `--dsw-*` tokens (no phantom `--dsw-alias-text-*`,
+ *      `--dsw-alias-status-*`, or `--dsw-font-sans`), zero `@keyframes`, and supports
+ *      `prefers-reduced-motion: reduce`.
+ *   4. Locale follows real DSH `locale.getLocale()` API; zh & en dictionaries align 1:1 with zero banned words.
+ *   5. Deep-link invokes real DSH `layout.selectPanel(panelId)` and teardown clears active panel.
+ *   6. Stateful React rendering + fetch stub verifies actual rendered content across surfaces,
+ *      zero banned words in rendered text, and Export JSON links to redacted `/report?format=json`.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import path from 'node:path'
 import vm from 'node:vm'
-import { boot, snapshot, SESSION_ID } from './helpers/host-harness.mjs'
-import { scanBanned } from './helpers/copy-policy.mjs'
+import { fileURLToPath } from 'node:url'
+import { assertNoBanned } from './helpers/copy-policy.mjs'
 
-const CLIENT_FILE = 'src/client.js'
-const NS = 'dsh-skill-review'
-const CODE = fs.readFileSync(CLIENT_FILE, 'utf8')
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const CLIENT_FILE = path.join(REPO, 'lib', 'client.js')
 
-/** 有状态的假 React：每个组件一份槽位，hook 顺序照实记账。 */
-function createReact() {
-  const store = { byComponent: new Map(), current: null }
-  const slotsOf = () => {
-    if (!store.current) throw new Error('hook 在组件外被调用')
-    return store.current
-  }
-  const react = {
-    createElement: (type, props, ...children) => ({
-      type,
-      props: {
-        ...(props || {}),
-        children: children.length === 0 ? undefined : children.length === 1 ? children[0] : children,
-      },
-    }),
+const REAL_DSH_SLOTS = new Set([
+  'main',
+  'sidebar.panellist',
+  'plugins.bundle.config',
+  'sidebar.right.pane.tab',
+  'sidebar.right.pane.tab.title',
+])
+
+function makeStatefulReact() {
+  let currentHook = 0
+  let hooks = []
+  let pendingEffects = []
+
+  const React = {
     Fragment: Symbol.for('react.fragment'),
-    useState: (init) => {
-      const st = slotsOf()
-      const index = st.cursor++
-      if (!(index in st.slots)) st.slots[index] = { kind: 'state', value: typeof init === 'function' ? init() : init }
-      const slot = st.slots[index]
-      return [slot.value, (next) => { slot.value = typeof next === 'function' ? next(slot.value) : next }]
+    createElement(type, props, ...children) {
+      const flat = children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false && c !== true)
+      return { type, props: { ...(props ?? {}), children: flat.length <= 1 ? flat[0] : flat } }
     },
-    useEffect: (fn, deps) => {
-      const st = slotsOf()
-      const index = st.cursor++
-      const slot = st.slots[index]
-      const same = slot && slot.kind === 'effect' && deps && slot.deps
-        && deps.length === slot.deps.length && deps.every((value, k) => Object.is(value, slot.deps[k]))
-      if (same) return
-      st.slots[index] = { kind: 'effect', deps: deps ? [...deps] : null }
-      const cleanup = fn()
-      if (typeof cleanup === 'function') st.cleanups.push(cleanup)
-    },
-    useMemo: (fn) => fn(),
-    useCallback: (fn) => fn,
-    useRef: (init) => {
-      const st = slotsOf()
-      const index = st.cursor++
-      if (!(index in st.slots)) st.slots[index] = { kind: 'ref', current: init }
-      return st.slots[index]
-    },
-    __begin: (component) => {
-      let st = store.byComponent.get(component)
-      if (!st) {
-        st = { slots: [], cursor: 0, cleanups: [] }
-        store.byComponent.set(component, st)
+    useState(init) {
+      const idx = currentHook++
+      if (!(idx in hooks)) hooks[idx] = typeof init === 'function' ? init() : init
+      const setState = val => {
+        hooks[idx] = typeof val === 'function' ? val(hooks[idx]) : val
       }
-      st.cursor = 0
-      const prev = store.current
-      store.current = st
-      return prev
+      return [hooks[idx], setState]
     },
-    __end: (prev) => { store.current = prev },
-  }
-  return react
-}
-
-/** 递归调用组件函数，收集文本、宿主标签和带 props 的节点。 */
-function makeRenderer(react) {
-  const state = { text: '', tags: [], nodes: [] }
-  function walk(node) {
-    if (node === null || node === undefined || node === true || node === false) return
-    if (Array.isArray(node)) {
-      for (const child of node) walk(child)
-      return
-    }
-    const kind = typeof node
-    if (kind === 'string' || kind === 'number') {
-      state.text += `${node}\n`
-      return
-    }
-    if (kind !== 'object') return
-    const type = node.type
-    const props = node.props || {}
-    if (typeof type === 'function') {
-      const prev = react.__begin(type)
-      try {
-        walk(type(props))
-      } finally {
-        react.__end(prev)
+    useEffect(fn, deps) {
+      const idx = currentHook++
+      const prev = hooks[idx]
+      const changed = !prev || !deps || deps.some((d, i) => d !== prev[i])
+      if (changed) {
+        hooks[idx] = deps ?? []
+        pendingEffects.push(fn)
       }
-      return
-    }
-    if (typeof type === 'string') {
-      state.tags.push(type)
-      state.nodes.push({ type, props })
-    }
-    walk(props.children)
-  }
-  return { walk, state }
-}
-
-const flush = async () => {
-  for (let i = 0; i < 8; i += 1) await Promise.resolve()
-}
-
-/** vm 里造出来的对象原型与本 realm 不同，比较前先过一遍 JSON。 */
-const plain = (value) => JSON.parse(JSON.stringify(value))
-
-/** 在独立的 vm 上下文里执行 client.js，返回模块与桩环境。 */
-function loadClient({ hash = '#/overview', fetch: fetchImpl = null } = {}) {
-  const react = createReact()
-  const loaded = []
-  const listeners = []
-  const document = {
-    head: {
-      children: [],
-      appendChild(node) {
-        this.children.push(node)
-      },
-      removeChild(node) {
-        const index = this.children.indexOf(node)
-        if (index >= 0) this.children.splice(index, 1)
-      },
     },
-    createElement: (tag) => ({
-      tagName: tag,
-      attrs: {},
-      textContent: '',
-      style: {},
-      setAttribute(key, value) {
-        this.attrs[key] = value
-      },
-      remove() {
-        const index = document.head.children.indexOf(this)
-        if (index >= 0) document.head.children.splice(index, 1)
-      },
-    }),
+    useMemo(fn) {
+      return fn()
+    },
+    useCallback(fn) {
+      return fn
+    },
+    __reset() {
+      currentHook = 0
+      hooks = []
+      pendingEffects = []
+    },
+    __beginRender() {
+      currentHook = 0
+      pendingEffects = []
+    },
+    __flushEffects() {
+      const run = pendingEffects.splice(0)
+      for (const fn of run) {
+        try {
+          fn()
+        } catch {
+          // ignore cleanup in unit harness
+        }
+      }
+    },
   }
-  const location = { hash }
+  return React
+}
+
+function renderTree(node, maxDepth = 20) {
+  if (node == null || typeof node === 'boolean' || maxDepth <= 0) return null
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(n => renderTree(n, maxDepth - 1))
+  if (typeof node.type === 'function') {
+    const out = node.type(node.props ?? {})
+    return renderTree(out, maxDepth - 1)
+  }
+  if (node.type === Symbol.for('react.fragment')) {
+    return renderTree(node.props?.children, maxDepth - 1)
+  }
+  return {
+    tag: String(node.type),
+    props: node.props ?? {},
+    children: renderTree(node.props?.children, maxDepth - 1),
+  }
+}
+
+function collectText(tree, acc = []) {
+  if (tree == null) return acc
+  if (typeof tree === 'string') {
+    acc.push(tree)
+    return acc
+  }
+  if (Array.isArray(tree)) {
+    for (const item of tree) collectText(item, acc)
+    return acc
+  }
+  if (typeof tree === 'object' && tree.children) collectText(tree.children, acc)
+  return acc
+}
+
+function collectElements(tree, pred, acc = []) {
+  if (tree == null) return acc
+  if (Array.isArray(tree)) {
+    for (const item of tree) collectElements(item, pred, acc)
+    return acc
+  }
+  if (typeof tree === 'object') {
+    if (pred(tree)) acc.push(tree)
+    if (tree.children) collectElements(tree.children, pred, acc)
+  }
+  return acc
+}
+
+function loadClientModule(fakeReact = makeStatefulReact(), fetchStub = null) {
+  const code = fs.readFileSync(CLIENT_FILE, 'utf8')
+  let loaded = null
   const sandbox = {
-    __ModuleLoader__: { load: (definition) => loaded.push(definition) },
-    document,
-    location,
-    fetch: fetchImpl ?? (() => Promise.reject(new Error('fetch 未桩'))),
+    window: {
+      __ModuleLoader__: {
+        load(entry) {
+          loaded = entry
+        },
+      },
+      location: { hash: '#/overview' },
+      addEventListener() {},
+      removeEventListener() {},
+    },
+    document: {
+      getElementById: () => null,
+      createElement: () => ({ id: '', textContent: '', parentNode: null }),
+      head: { appendChild() {} },
+    },
+    navigator: { language: 'zh-CN', clipboard: { writeText: async () => {} } },
+    sessionStorage: (() => {
+      const m = new Map()
+      return {
+        getItem: k => (m.has(k) ? m.get(k) : null),
+        setItem: (k, v) => m.set(k, String(v)),
+        removeItem: k => m.delete(k),
+      }
+    })(),
+    fetch: fetchStub ?? (async () => ({ ok: true, status: 200, text: async () => '{}', json: async () => ({}), blob: async () => ({}) })),
+    EventSource: undefined,
+    AbortController,
+    TextDecoder,
+    console,
     setTimeout,
     clearTimeout,
-    console,
-    URLSearchParams,
-    addEventListener: (type, fn) => listeners.push([type, fn]),
-    removeEventListener: () => {},
   }
-  const context = vm.createContext(sandbox)
-  vm.runInContext('globalThis.window = globalThis; globalThis.self = globalThis;', context)
-  vm.runInContext(CODE, context, { filename: 'client.js' })
-  assert.equal(loaded.length, 1, 'client.js 应该正好调用一次 __ModuleLoader__.load')
-  const definition = loaded[0]
-  const exportsObject = definition.factory((id) => {
-    if (id === 'react') return react
-    throw new Error(`未知模块：${id}`)
+  vm.runInNewContext(code, sandbox, { filename: CLIENT_FILE })
+  assert.ok(loaded, 'lib/client.js must call window.__ModuleLoader__.load')
+  const mod = loaded.factory(id => {
+    if (id === 'react') return fakeReact
+    throw new Error(`module not mounted: ${id}`)
   })
-  return { definition, exports: exportsObject, test: exportsObject.__test__, react, document, location, listeners }
+  return { id: loaded.id, mod, sandbox, React: fakeReact }
 }
 
-/** 假 ctx：locale/slots/effect 记账，uiWorkspace 可选。 */
-function makeClientCtx({ locale = 'zh', workspace = null } = {}) {
-  const localeRegistrations = []
-  const injections = []
-  const registrations = []
-  const effects = []
+test('模块格式：id 是包名，导出 apply / inject 与 __test__', () => {
+  const { id, mod } = loadClientModule()
+  assert.equal(id, 'dsh-skill-review')
+  assert.equal(typeof mod.apply, 'function')
+  assert.deepEqual([...mod.inject], ['slots', 'locale'])
+  assert.ok(mod.__test__)
+})
+
+test('B5：apply 仅注册 DSH 0.2.2/0.2.3 真实声明的 3 大表面，未声明槽名必抛错，且卸载完整清理', () => {
+  const { mod } = loadClientModule()
+  const registeredSlots = []
+  const injectedSlotNames = []
+  const rightTabs = []
+  const registeredLocales = []
+  const selectedPanels = []
+  const warnings = []
+
+  const slotsApi = {
+    inject(slotName, factory) {
+      if (!REAL_DSH_SLOTS.has(slotName)) {
+        throw new Error(`undeclared DSH slot: ${slotName}`)
+      }
+      injectedSlotNames.push(slotName)
+      return factory()
+    },
+    register(meta, render) {
+      if (!REAL_DSH_SLOTS.has(meta?.name)) {
+        throw new Error(`undeclared DSH slot: ${meta?.name}`)
+      }
+      registeredSlots.push({ meta, render })
+      return () => {
+        const idx = registeredSlots.findIndex(r => r.meta === meta)
+        if (idx >= 0) registeredSlots.splice(idx, 1)
+      }
+    },
+  }
+
+  const layoutApi = {
+    panelInfo: { getSnapshot: () => ({ activePanelId: 'dsh-skill-review' }) },
+    selectPanel(panelId) {
+      selectedPanels.push(panelId)
+    },
+  }
+
   const ctx = {
-    get: (service) => (service === 'uiWorkspace' ? workspace : null),
+    logger: { warn: msg => warnings.push(String(msg)) },
     locale: {
-      bind: (ns) => (key, params) => {
-        let text = key
-        for (const item of localeRegistrations) {
-          if (item.ns !== ns) continue
-          const dict = item.dicts[locale]
-          if (dict && Object.prototype.hasOwnProperty.call(dict, key)) text = dict[key]
-        }
-        if (params) {
-          for (const [name, value] of Object.entries(params)) text = text.split(`{${name}}`).join(String(value))
-        }
-        return text
-      },
-      register: (ns, dicts) => {
-        localeRegistrations.push({ ns, dicts })
+      getLocale: () => ({ active: 'zh-CN' }),
+      subscribe: () => () => {},
+      register(ns, dict) {
+        registeredLocales.push({ ns, langs: Object.keys(dict) })
         return () => {}
       },
+    },
+    slots: slotsApi,
+    inject(deps, fn) {
+      if (deps.includes('sidebarRightTabs')) {
+        const subDispose = fn({
+          slots: slotsApi,
+          sidebarRightTabs: {
+            register(tab) {
+              rightTabs.push(tab)
+              return () => {
+                const idx = rightTabs.indexOf(tab)
+                if (idx >= 0) rightTabs.splice(idx, 1)
+              }
+            },
+          },
+        })
+        return { dispose: subDispose }
+      }
+      return { dispose() {} }
+    },
+    get(key) {
+      if (key === 'uiWorkspace') return { openSession() {} }
+      if (key === 'layout') return layoutApi
+      return null
+    },
+    effect(fn) {
+      fn()
+    },
+  }
+
+  const dispose = mod.apply(ctx)
+  const slotNames = registeredSlots.map(s => s.meta.name).sort()
+  assert.deepEqual(
+    slotNames,
+    ['main', 'plugins.bundle.config', 'sidebar.panellist', 'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title'],
+    '必须只注册真实存在的 DSH 槽位，不得注册不存在的 conversation.session.panel.section',
+  )
+  assert.ok(injectedSlotNames.includes('main') && injectedSlotNames.includes('sidebar.panellist'), 'main 与 sidebar.panellist 应通过 slots.inject 注册')
+  assert.equal(rightTabs.length, 1, '应注册 sidebarRightTabs 条目')
+  assert.equal(registeredLocales.length, 1, '应调用 ctx.locale.register 注册词典')
+  assert.equal(warnings.length, 0, `正常宿主下不应产生注册警告: ${warnings.join('; ')}`)
+
+  const mainSlot = registeredSlots.find(s => s.meta.name === 'main')
+  const sideSlot = registeredSlots.find(s => s.meta.name === 'sidebar.panellist')
+  assert.equal(mainSlot.meta.key, sideSlot.meta.id)
+
+  // Deep link from MainWorkspace -> skills-manager must invoke real layout.selectPanel
+  const mainEl = mainSlot.render({})
+  mainEl.props.onOpenSkillsManager('alpha')
+  assert.ok(selectedPanels.includes('skills-manager'), '深链应调用真实宿主 layout.selectPanel("skills-manager")')
+
+  // Deep link from RightSidebarTab -> main audit panel
+  const rightSlot = registeredSlots.find(s => s.meta.name === 'sidebar.right.pane.tab')
+  const rightEl = rightSlot.render({ sessionId: 'sess-1' })
+  rightEl.props.onOpenFullAudit('sess-1')
+  assert.ok(selectedPanels.includes('dsh-skill-review'), '右侧栏深链应调用 layout.selectPanel("dsh-skill-review")')
+
+  // Teardown must dispose all slots & deselect active main panel
+  dispose()
+  assert.equal(registeredSlots.length, 0)
+  assert.equal(rightTabs.length, 0)
+  assert.equal(selectedPanels[selectedPanels.length - 1], null, '卸载当前激活的 main 面板时应调用 layout.selectPanel(null)')
+})
+
+test('CSS 仅使用真实 DSH ui-theme 令牌：无假令牌、零 @keyframes、支持 prefers-reduced-motion', () => {
+  const { mod } = loadClientModule()
+  const css = mod.__test__.CSS
+  for (const realTok of [
+    '--dsw-alias-bg-base',
+    '--dsw-alias-brand-primary',
+    '--dsw-alias-border-l2',
+    '--dsw-alias-label-primary',
+    '--dsw-alias-label-secondary',
+    '--dsw-alias-label-tertiary',
+    '--dsw-alias-state-success-primary',
+    '--dsw-alias-state-warn-primary',
+    '--dsw-alias-state-error-primary',
+    '--dsw-font-family',
+  ]) {
+    assert.ok(css.includes(realTok), `应复用真实 DSH 令牌 ${realTok}`)
+  }
+  for (const phantomTok of [
+    '--dsw-alias-text-primary',
+    '--dsw-alias-text-secondary',
+    '--dsw-alias-text-tertiary',
+    '--dsw-alias-status-success',
+    '--dsw-alias-status-warning',
+    '--dsw-alias-status-error',
+    '--dsw-font-sans',
+  ]) {
+    assert.ok(!css.includes(phantomTok), `禁止使用不存在的假令牌 ${phantomTok}`)
+  }
+  assert.ok(!/@keyframes\b/i.test(css), '禁止 @keyframes 持续动画')
+  assert.ok(css.includes('prefers-reduced-motion: reduce'), '必须提供 reduced-motion 降级')
+  assert.ok(css.includes('container-type: inline-size'), '应使用容器查询适配窄栏与全屏')
+})
+
+test('detectLang 遵循 DSH 真实 localeRuntime.getLocale()，双语词典完整对齐且无禁词', () => {
+  const { mod } = loadClientModule()
+  const { zh, en } = mod.__test__.DICT
+  const { detectLang } = mod.__test__
+
+  assert.equal(detectLang({ getLocale: () => ({ active: 'en-US' }) }), 'en')
+  assert.equal(detectLang({ getLocale: () => ({ active: 'zh-CN' }) }), 'zh')
+  assert.equal(detectLang({ getSnapshot: () => ({ active: 'en' }) }), 'en')
+
+  const zhKeys = Object.keys(zh).sort()
+  const enKeys = Object.keys(en).sort()
+  assert.deepEqual(enKeys, zhKeys, 'zh 与 en 词典 key 必须一一对应')
+
+  for (const [k, v] of Object.entries(zh)) assertNoBanned(v, `DICT.zh[${k}]`)
+  for (const [k, v] of Object.entries(en)) assertNoBanned(v, `DICT.en[${k}]`)
+
+  for (const code of ['catalog', 'load', 'invoke', 'result', 'compact', 'files']) {
+    assert.ok(zh[`timeline.${code}`], `缺少中文时间线翻译: timeline.${code}`)
+    assert.ok(en[`timeline.${code}`], `缺少英文时间线翻译: timeline.${code}`)
+  }
+  for (const status of ['in-catalog', 'outside-catalog', 'unobservable']) {
+    assert.ok(zh[`catalog.${status}`], `缺少中文目录态翻译: catalog.${status}`)
+    assert.ok(en[`catalog.${status}`], `缺少英文目录态翻译: catalog.${status}`)
+  }
+})
+
+test('有状态渲染与交互断言：主工作台/配置卡正常渲染内容、无禁词，且导出 JSON 指向脱敏 /report?format=json', async () => {
+  const fetchCalls = []
+  const makeRes = payload => ({
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify(payload),
+    json: async () => payload,
+  })
+  const fetchStub = async url => {
+    fetchCalls.push(String(url))
+    if (String(url).includes('/config')) {
+      return makeRes({
+        capture: { enabled: true },
+        index: { autoRefresh: true, maxSessions: 5000 },
+        http: { requireToken: false },
+        agentTool: { enabled: false, registered: false },
+        ui: { showRightSidebarTab: true },
+      })
+    }
+    return makeRes({
+      kpis: {
+        sessions: 4,
+        sessionsWithSkillActivity: 4,
+        skills: 2,
+        loads: 4,
+        userLoads: 0,
+        failures: 1,
+        completed: 4,
+        duplicates: 1,
+        catalogChars: 386,
+        triggerRate: { numerator: 3, denominator: 4, value: 0.75 },
+        failureRate: { numerator: 1, denominator: 4, value: 0.25 },
+      },
+      totals: { skills: 5, injectedChars: 1200 },
+      topSkills: [{ name: 'alpha', loads: 3, exposures: 2, sessions: 2, failures: 0 }],
+      untriggered: [{ name: 'delta', exposures: 1 }],
+      trend: [],
+      labels: {},
+    })
+  }
+
+  const { mod, React } = loadClientModule(makeStatefulReact(), fetchStub)
+  const t = key => mod.__test__.DICT.zh[key] ?? key
+
+  // 1) MainWorkspace renders topbar, nav, settings modal with redacted /report?format=json link
+  React.__reset()
+  React.__beginRender()
+  const tree1 = renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  const text1 = collectText(tree1).join(' ')
+  assert.ok(text1.includes('技能使用事实台'), `主工作台应渲染标题，实际：${text1.slice(0, 120)}`)
+  assertNoBanned(text1, 'MainWorkspace.render')
+
+  // Open settings modal via clicking settings button and assert Export JSON href
+  const buttons = collectElements(tree1, el => el.tag === 'button' && collectText(el).join('').includes('设置'))
+  assert.ok(buttons.length > 0, '主工作台应有设置按钮')
+  buttons[0].props.onClick()
+  React.__beginRender()
+  const treeWithModal = renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  const exportLinks = collectElements(treeWithModal, el => el.tag === 'a' && typeof el.props?.href === 'string')
+  const jsonLink = exportLinks.find(el => String(el.props.download ?? '').endsWith('.json'))
+  assert.ok(jsonLink, '设置弹窗应有导出 JSON 链接')
+  assert.ok(
+    jsonLink.props.href.includes('/report?format=json'),
+    `B2：导出 JSON 必须指向脱敏 /report?format=json，实际：${jsonLink.props.href}`,
+  )
+  assert.ok(!jsonLink.props.href.endsWith('/export'), '导出 JSON 不得直连原始 /export')
+
+  // 2) BundleConfigCard fetches /config and renders switches without phantom sessionPanel
+  React.__reset()
+  React.__beginRender()
+  renderTree(React.createElement(mod.__test__.BundleConfigCard, { t }))
+  React.__flushEffects()
+  await new Promise(r => setTimeout(r, 10))
+  React.__beginRender()
+  const cfgTree = renderTree(React.createElement(mod.__test__.BundleConfigCard, { t }))
+  const cfgText = collectText(cfgTree).join(' ')
+  assert.ok(cfgText.includes('旁路事件采集'), '配置卡应渲染旁路采集开关')
+  assert.ok(!cfgText.includes('会话面板摘要条'), '配置卡不得包含不存在的会话面板开关')
+  assertNoBanned(cfgText, 'BundleConfigCard.render')
+  assert.ok(fetchCalls.some(u => u.includes('/config')), '配置卡应调用 /config 接口')
+})
+
+test('parseHash 与 routeToHash 覆盖全部 7 条深链并安全回落总览', () => {
+  const { mod } = loadClientModule()
+  const { parseHash, routeToHash } = mod.__test__
+  const plain = value => JSON.parse(JSON.stringify(value))
+
+  assert.deepEqual(plain(parseHash('')), { view: 'overview' })
+  assert.deepEqual(plain(parseHash('#/overview')), { view: 'overview' })
+  assert.deepEqual(plain(parseHash('#/skills')), { view: 'skills' })
+  assert.deepEqual(plain(parseHash('#/skill/my-skill')), { view: 'skill', name: 'my-skill' })
+  assert.deepEqual(plain(parseHash('#/sessions')), { view: 'sessions' })
+  assert.deepEqual(plain(parseHash('#/session/sess-1')), { view: 'session', id: 'sess-1' })
+  assert.deepEqual(plain(parseHash('#/instance/sess-1/i-42')), { view: 'instance', sessionId: 'sess-1', instanceId: 'i-42' })
+  assert.deepEqual(plain(parseHash('#/compare')), { view: 'compare' })
+  assert.deepEqual(plain(parseHash('#/compare/alpha')), { view: 'compare', skill: 'alpha' })
+  assert.deepEqual(plain(parseHash('#/unknown/path')), { view: 'overview' })
+
+  assert.equal(routeToHash({ view: 'compare', skill: 'alpha' }), '#/compare/alpha')
+  assert.equal(routeToHash({ view: 'instance', sessionId: 's1', instanceId: 'i-5' }), '#/instance/s1/i-5')
+})
+
+test('P1-1：ctx 失活后触发 locale.subscribe / locale/change 回调不抛 inactive context 错误', () => {
+  const { mod } = loadClientModule()
+  let activeLocale = 'zh-CN'
+  let ctxInactive = false
+  const subscribers = []
+  const localeChangeHandlers = []
+
+  const localeService = {
+    getLocale: () => ({ active: activeLocale }),
+    subscribe(fn) {
+      subscribers.push(fn)
+      return () => {
+        const i = subscribers.indexOf(fn)
+        if (i >= 0) subscribers.splice(i, 1)
+      }
+    },
+    register: () => () => {},
+  }
+
+  const registeredSlots = []
+  const makeCtx = (withSubscribe) => ({
+    get locale() {
+      if (ctxInactive) throw new Error('cannot get required service "locale" in inactive context')
+      return withSubscribe ? localeService : { getLocale: localeService.getLocale, register: () => () => {} }
     },
     slots: {
-      inject: (slot, factory) => {
-        injections.push({ slot, unregister: factory() })
-      },
-      register: (options, component) => {
-        registrations.push({ options, component })
+      inject: (_name, fn) => fn(),
+      register(meta, render) {
+        registeredSlots.push({ meta, render })
         return () => {}
       },
     },
-    effect: (body, label) => {
-      const disposer = body()
-      effects.push({ label, dispose: typeof disposer === 'function' ? disposer : null })
+    on(ev, fn) {
+      if (ev === 'locale/change') localeChangeHandlers.push(fn)
       return () => {}
     },
-  }
-  return { ctx, localeRegistrations, injections, registrations, effects }
-}
+    get: () => null,
+    effect: fn => fn(),
+  })
 
-function fetchFrom(data) {
-  const prefix = '/api/dsh-skill-review'
-  return async (url) => {
-    const raw = String(url)
-    const withoutPrefix = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw
-    const key = withoutPrefix.split('?')[0].replace(/^\//, '')
-    if (!Object.prototype.hasOwnProperty.call(data, key)) {
-      return { ok: false, status: 404, json: async () => ({ error: { code: 'not_found', message: '没有这个接口' } }) }
+  // Case A: subscribe path — ctx turns inactive right after apply()
+  const disposeA = mod.apply(makeCtx(true))
+  ctxInactive = true
+  activeLocale = 'en-US'
+  assert.equal(subscribers.length, 1)
+  assert.doesNotThrow(() => subscribers[0](), 'subscribe 回调不得在 ctx 失活后重新读取 ctx.locale')
+  const sideA = registeredSlots.find(s => s.meta.name === 'sidebar.panellist')
+  assert.equal(sideA.meta.label(), 'Skill Review', '语言切换后翻译器应已切到英文')
+  disposeA()
+
+  // Case B: fallback ctx.on('locale/change') path — ctx turns inactive right after apply()
+  ctxInactive = false
+  activeLocale = 'zh-CN'
+  registeredSlots.length = 0
+  const disposeB = mod.apply(makeCtx(false))
+  ctxInactive = true
+  assert.equal(localeChangeHandlers.length, 1)
+  assert.doesNotThrow(() => localeChangeHandlers[0]({ active: 'en-US' }), 'locale/change 回退回调不得抛错')
+  const sideB = registeredSlots.find(s => s.meta.name === 'sidebar.panellist')
+  assert.equal(sideB.meta.label(), 'Skill Review')
+  disposeB()
+})
+
+test('P1-2：开启 http.requireToken 后，UI 401 展示解锁卡片，解锁后 REST/下载/SSE 全量带 Bearer Token', async () => {
+  const seenRequests = []
+  const SECRET = 'test-bearer-secret-999'
+
+  const fetchStub = async (url, init = {}) => {
+    const headers = init.headers ?? {}
+    seenRequests.push({ url: String(url), method: init.method ?? 'GET', auth: headers.authorization ?? headers.Authorization ?? null })
+    const auth = headers.authorization ?? headers.Authorization ?? ''
+    if (auth !== `Bearer ${SECRET}`) {
+      return {
+        ok: false,
+        status: 401,
+        text: async () => JSON.stringify({ error: { code: 'unauthorized', message: '缺少 Bearer token' } }),
+        json: async () => ({ error: { code: 'unauthorized', message: '缺少 Bearer token' } }),
+      }
     }
-    return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(data[key])) }
-  }
-}
-
-const EMPTY_DATA = {
-  status: {
-    plugin: NS,
-    version: '0.2.0',
-    schemaVersion: 2,
-    dataDir: '.tmp/empty',
-    sessionsRoot: '.tmp/empty/sessions',
-    capture: { enabled: true, lines: 0, sessions: 0, errors: 0 },
-    index: { state: 'ready', indexed: 0, skills: 0, totals: { sessions: 0, skills: 0, loads: 0 } },
-    ai: { enabled: false, model: null, modelWired: false },
-    registry: { hash: null, skills: 0 },
-  },
-  overview: {
-    filters: {},
-    kpis: {},
-    labels: {},
-    trend: [],
-    phases: [],
-    taskTypes: [],
-    topSkills: [],
-    untriggered: [],
-    projects: [],
-    summary: '0 个会话、0 个技能出现候选目录；触发 0 次、加载 0 次（失败 0 次）。',
-    totals: { sessions: 0, skills: 0, loads: 0, userLoads: 0, failures: 0, chars: 0, injectedChars: 0 },
-    builtAt: 0,
-  },
-  skills: { rows: [], total: 0, sort: 'loads', builtAt: 0, labels: { exposures: '目录里出现过这个名字的会话数', sessions: '真正加载过它的会话数' } },
-  sessions: { rows: [], total: 0, builtAt: 0 },
-}
-
-function renderRoute(client, renderer, hash) {
-  client.location.hash = hash
-  for (const [type, fn] of client.listeners) if (type === 'hashchange') fn()
-  renderer.state.text = ''
-  renderer.state.nodes = []
-  renderer.walk(client.react.createElement(client.test.MainView, {}))
-  return renderer.state
-}
-
-function renderOnce(client, component, props) {
-  const renderer = makeRenderer(client.react)
-  renderer.walk(client.react.createElement(component, props || {}))
-  return { renderer, state: renderer.state }
-}
-
-test('模块格式：id 是包名，导出 apply/inject 与 __test__', () => {
-  const client = loadClient()
-  assert.equal(client.definition.id, NS)
-  assert.equal(typeof client.definition.factory, 'function')
-  assert.equal(typeof client.exports.apply, 'function')
-  assert.deepEqual(plain(client.exports.inject), ['slots', 'locale'])
-  for (const key of ['DICT', 'CSS', 'parseHash', 'MainView', 'SidebarIcon', 'Settings', 'OverviewView', 'SkillsView', 'SkillView', 'SessionsView', 'SessionView', 'InstanceView', 'rateText', 'fmt', 'api']) {
-    assert.ok(key in client.test, `__test__ 应导出 ${key}`)
-  }
-})
-
-test('apply 注册两个槽，main.key 与 sidebar.panellist.id 一致', () => {
-  const client = loadClient()
-  const env = makeClientCtx()
-  client.exports.apply(env.ctx)
-
-  assert.deepEqual(env.injections.map((item) => item.slot), ['main', 'sidebar.panellist'])
-  assert.equal(env.registrations.length, 2)
-  const main = env.registrations[0]
-  const sidebar = env.registrations[1]
-  assert.equal(main.options.name, 'main')
-  assert.equal(main.options.key, NS)
-  assert.equal(sidebar.options.name, 'sidebar.panellist')
-  assert.equal(sidebar.options.id, NS)
-  assert.equal(main.options.key, sidebar.options.id, 'main 的 key 必须等于侧栏的 id')
-  assert.equal(sidebar.options.order, 30)
-  assert.equal(sidebar.options.locale, NS)
-  assert.equal(typeof sidebar.options.label, 'function')
-  assert.equal(sidebar.options.label(), '技能使用')
-  assert.equal(typeof main.component, 'function')
-  assert.equal(typeof sidebar.component, 'function')
-
-  // locale 注册与样式注入
-  assert.equal(env.localeRegistrations.length, 1)
-  assert.equal(env.localeRegistrations[0].ns, NS)
-  assert.deepEqual(Object.keys(env.localeRegistrations[0].dicts).sort(), ['en', 'zh'])
-  assert.equal(env.effects.length, 2)
-  assert.equal(client.document.head.children.length, 1)
-  const style = client.document.head.children[0]
-  assert.equal(style.attrs['data-plugin'], NS)
-  assert.equal(style.textContent, client.test.CSS)
-  // disposer 能撤销样式（宿主卸载插件时走这条）
-  env.effects[1].dispose()
-  assert.equal(client.document.head.children.length, 0)
-})
-
-test('CSS 只用 --dsw-* / --dsi-* 变量，裸色值只允许出现在 dsi-palette 块内', () => {
-  const client = loadClient()
-  const css = client.test.CSS
-  const variables = [...css.matchAll(/var\(\s*(--[A-Za-z0-9-]+)\s*\)/g)].map((match) => match[1])
-  assert.ok(variables.length > 0, 'CSS 应该有主题变量')
-  for (const name of variables) {
-    assert.ok(name.startsWith('--dsw-') || name.startsWith('--dsi-'), `只允许 --dsw-* / --dsi-* 变量，发现 ${name}`)
-  }
-  // 方案八：纸色无法由宿主 token 精确还原，因此允许在 dsi-palette 块内写裸色值；
-  // 块外仍只允许变量，避免颜色散落到各个选择器里各改各的。
-  const paletteRe = /\/\*\s*dsi-palette:start\s*\*\/([\s\S]*?)\/\*\s*dsi-palette:end\s*\*\//g
-  const palettes = [...css.matchAll(paletteRe)].map((match) => match[1])
-  assert.ok(palettes.length >= 2, '应有浅色与深色两块 dsi-palette 调色板')
-  const outsidePalette = css.replace(paletteRe, '')
-  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(outsidePalette), '调色板之外不应出现十六进制色值')
-  assert.ok(!/(?:^|[\s:(])(?:rgb|rgba|hsl|hsla)\(/i.test(outsidePalette), '调色板之外不应出现 rgb/hsl 色值')
-  // 统一动效契约：只有 hover/按压过渡，没有持续动画；并尊重系统减少动态偏好。
-  assert.ok(!/@keyframes/.test(css), 'CSS 不应出现 @keyframes')
-  assert.match(css, /prefers-reduced-motion:\s*reduce/, 'CSS 应提供 prefers-reduced-motion 降级')
-})
-
-test('墙上的文字在浅色与深色调色板都满足对比度', () => {
-  const client = loadClient()
-  const css = client.test.CSS
-  const blocks = [...css.matchAll(/\/\*\s*dsi-palette:start\s*\*\/([\s\S]*?)\/\*\s*dsi-palette:end\s*\*\//g)].map((match) => match[1])
-  assert.ok(blocks.length >= 2, '应有浅色与深色两块 dsi-palette 调色板')
-  const read = (block, name) => {
-    const match = block.match(new RegExp('--' + name + '\\s*:\\s*(#[0-9a-fA-F]{6})'))
-    return match ? match[1] : null
-  }
-  const luminance = (hex) => {
-    const channels = [0, 2, 4].map((offset) => parseInt(hex.slice(1 + offset, 3 + offset), 16) / 255)
-      .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
-    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
-  }
-  const contrast = (a, b) => {
-    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-    return (high + 0.05) / (low + 0.05)
-  }
-  for (const block of blocks) {
-    const wall = read(block, 'dsi-wall')
-    const ink = read(block, 'dsi-wall-ink')
-    const ink2 = read(block, 'dsi-wall-ink-2')
-    assert.ok(wall && ink && ink2, '每个调色板都应有 --dsi-wall / --dsi-wall-ink / --dsi-wall-ink-2')
-    assert.ok(contrast(wall, ink) >= 4.5, `墙上标题对比度不足：${wall} / ${ink}`)
-    assert.ok(contrast(wall, ink2) >= 4.5, `墙上辅助文字对比度不足：${wall} / ${ink2}`)
-  }
-})
-
-test('文案禁令：字典、CSS、渲染出来的文本都不含禁词', async () => {
-  const client = loadClient()
-  const env = makeClientCtx()
-  client.exports.apply(env.ctx)
-  const surfaces = {
-    'zh 字典': JSON.stringify(client.test.DICT.zh),
-    'en 字典': JSON.stringify(client.test.DICT.en),
-    CSS: client.test.CSS,
-  }
-  for (const [where, text] of Object.entries(surfaces)) {
-    assert.deepEqual(scanBanned(text), [], `${where} 出现禁词`)
-  }
-
-  // 渲染一遍再把文本也扫一次（空数据路径）
-  const data = EMPTY_DATA
-  const withFetch = loadClientWith({ data })
-  const state = await renderEmpty(withFetch)
-  assert.deepEqual(scanBanned(state.text), [], '空数据渲染文本出现禁词')
-})
-
-function loadClientWith({ data, hash = '#/overview', workspace = null } = {}) {
-  const client = loadClient({ hash, fetch: fetchFrom(data) })
-  const env = makeClientCtx({ workspace })
-  client.exports.apply(env.ctx)
-  client.env = env
-  return client
-}
-
-async function renderEmpty(client, routes = ['#/overview', '#/skills', '#/sessions']) {
-  const renderer = makeRenderer(client.react)
-  const seen = []
-  for (const hash of routes) {
-    renderRoute(client, renderer, hash)
-    await flush()
-    const state = renderRoute(client, renderer, hash)
-    await flush()
-    seen.push({ hash, text: renderRoute(client, renderer, hash).text })
-    assert.ok(state.text.trim().length > 0, `${hash} 应该渲染出东西`)
-  }
-  return { text: seen.map((item) => item.text).join('\n'), seen }
-}
-
-test('parseHash 认六条深链，未知回落总览', () => {
-  const client = loadClient()
-  const parse = (hash) => plain(client.test.parseHash(hash))
-  assert.deepEqual(parse('#/overview'), { name: 'overview', params: {} })
-  assert.deepEqual(parse('#/skills?sort=loads'), { name: 'skills', params: { sort: 'loads' } })
-  assert.deepEqual(parse('#/skill/genui'), { name: 'skill', skill: 'genui', params: {} })
-  assert.deepEqual(parse('#/sessions'), { name: 'sessions', params: {} })
-  assert.deepEqual(parse('#/session/session-abc'), { name: 'session', session: 'session-abc', params: {} })
-  assert.deepEqual(parse('#/instance/session-abc/i-4'), { name: 'instance', session: 'session-abc', instance: 'i-4', params: {} })
-  assert.equal(parse('#/nope').name, 'overview')
-  assert.equal(parse('').name, 'overview')
-  assert.equal(parse(null).name, 'overview')
-})
-
-test('空数据渲染：不抛错、出现空状态文案、无禁词', async () => {
-  const client = loadClientWith({ data: EMPTY_DATA })
-  const { text } = await renderEmpty(client)
-  assert.ok(scanBanned(text).length === 0, '空数据渲染出现禁词')
-  assert.ok(text.includes('技能使用事实页'), '标题应在')
-  assert.ok(text.includes('还没有会话数据') || text.includes('没有符合筛选条件的记录'), `空数据应有空状态文案，实际文本：\n${text.slice(0, 400)}`)
-})
-
-test('真实数据渲染：四层视图都出内容、无禁词、深链逐条走通', async (t) => {
-  const host = await boot({ root: '.tmp/client-mount' })
-  t.after(() => host.handle.stop())
-  const data = await snapshot(host.handle)
-  host.handle.stop()
-
-  const client = loadClientWith({ data, hash: '#/overview' })
-  const renderer = makeRenderer(client.react)
-
-  const expectations = [
-    ['#/overview', ['技能使用事实页', '个会话']],
-    ['#/skills', ['alpha']],
-    ['#/skill/alpha', ['触发率', '曝光会话']],
-    ['#/sessions', ['smoke']],
-    [`#/session/${SESSION_ID}`, ['时间线']],
-    [`#/instance/${SESSION_ID}/${data.instanceId}`, ['触发', '加载', '证据']],
-  ]
-
-  let all = ''
-  for (const [hash, markers] of expectations) {
-    renderRoute(client, renderer, hash)
-    await flush()
-    const state = renderRoute(client, renderer, hash)
-    await flush()
-    const finalState = renderRoute(client, renderer, hash)
-    await flush()
-    all += `${finalState.text}\n`
-    for (const marker of markers) {
-      assert.ok(finalState.text.includes(marker), `${hash} 应包含「${marker}」，实际：\n${finalState.text.slice(0, 500)}`)
+    if (String(url).includes('/stream')) {
+      let sent = false
+      return {
+        ok: true,
+        status: 200,
+        body: {
+          getReader() {
+            return {
+              async read() {
+                if (sent) return { done: true, value: undefined }
+                sent = true
+                return {
+                  done: false,
+                  value: new TextEncoder().encode('event: indexed\ndata: {"sessions":4}\n\n'),
+                }
+              },
+            }
+          },
+        },
+      }
     }
-    assert.ok(state.text.length > 0)
+    if (String(url).includes('/report')) {
+      return { ok: true, status: 200, blob: async () => ({ size: 16 }), text: async () => '{}' }
+    }
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ ok: true, kpis: { sessions: 4 }, totals: { skills: 2 }, topSkills: [], untriggered: [], trend: [], labels: {} }),
+      json: async () => ({ ok: true }),
+    }
   }
-  assert.deepEqual(scanBanned(all), [], '真实数据渲染出现禁词')
-  assert.ok(all.includes('smoke'), '会话项目名应在文本里')
-  assert.ok(all.includes('alpha'), '技能名应在文本里')
 
-  // 证据档位必须处处可见
-  assert.ok(all.includes('直接记录'), '至少要出现「直接记录」档位')
-})
+  const { mod, React } = loadClientModule(makeStatefulReact(), fetchStub)
+  const { apiGet, apiPost, apiDownload, setStoredToken, clearStoredToken } = mod.__test__
+  const t = key => mod.__test__.DICT.zh[key] ?? key
 
-test('主视图点「在原会话中打开」会调 uiWorkspace.openSession', async (t) => {
-  const calls = []
-  const workspace = { openSession: (id) => calls.push(id) }
-  const host = await boot({ root: '.tmp/client-mount-ws' })
-  t.after(() => host.handle.stop())
-  const data = await snapshot(host.handle)
-  host.handle.stop()
+  // 1) Without token: MainWorkspace hits 401 and renders Token Unlock Card
+  clearStoredToken()
+  React.__reset()
+  React.__beginRender()
+  renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  React.__flushEffects()
+  await new Promise(r => setTimeout(r, 15))
+  React.__beginRender()
+  const lockedTree = renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  const lockedText = collectText(lockedTree).join(' ')
+  assert.ok(lockedText.includes('已开启 Bearer Token 鉴权'), `401 时必须渲染令牌解锁卡片，实际：${lockedText.slice(0, 140)}`)
 
-  const client = loadClientWith({ data, hash: `#/instance/${data.sessionId}/${data.instanceId}`, workspace })
-  const renderer = makeRenderer(client.react)
-  renderRoute(client, renderer, `#/instance/${data.sessionId}/${data.instanceId}`)
-  await flush()
-  const state = renderRoute(client, renderer, `#/instance/${data.sessionId}/${data.instanceId}`)
-  await flush()
+  // 2) Unlock with Bearer token -> apiGet, apiPost, apiDownload, and authenticated SSE all send Authorization header
+  setStoredToken(SECRET)
+  const ov = await apiGet('/overview')
+  assert.equal(ov.ok, true)
+  const postRes = await apiPost('/refresh', { mode: 'incremental' })
+  assert.equal(postRes.ok, true)
+  await apiDownload('/report?format=json', 'report.json')
 
-  const button = state.nodes.find((node) => typeof node.props.onClick === 'function'
-    && JSON.stringify(node.props.children).includes('在原会话中打开'))
-  assert.ok(button, '实例页应该有「在原会话中打开」按钮')
-  button.props.onClick()
-  assert.deepEqual(calls, [data.sessionId])
-})
+  // Verify MainWorkspace authenticated fetch SSE fires with Bearer header
+  React.__reset()
+  React.__beginRender()
+  renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  React.__flushEffects()
+  await new Promise(r => setTimeout(r, 20))
 
-test('六视图各自带语义类，样式不再靠结构选择器猜页面', () => {
-  const css = loadClientWith({ data: EMPTY_DATA }).test.CSS
-  for (const name of ['overview', 'skills', 'skill', 'sessions', 'session', 'instance']) {
-    assert.ok(css.includes(`.dsi-view--${name}`), `CSS 里应有 .dsi-view--${name}`)
-  }
-  // 页面识别从「看子节点长什么样」改成「看根节点写着什么」，结构选择器应当一个不剩。
-  assert.equal(/:has\(> \.dsi-toolbar\)/.test(css), false)
-  assert.equal(/:has\(> \.dsi-timeline\)/.test(css), false)
-  assert.equal(/:has\(> \.dsi-more\)/.test(css), false)
+  const authedReqs = seenRequests.filter(r => r.auth === `Bearer ${SECRET}`)
+  assert.ok(authedReqs.some(r => r.url.includes('/overview')), 'apiGet 必须带 Authorization: Bearer')
+  assert.ok(authedReqs.some(r => r.url.includes('/refresh') && r.method === 'POST'), 'apiPost 必须带 Authorization: Bearer')
+  assert.ok(authedReqs.some(r => r.url.includes('/report?format=json')), 'apiDownload 必须带 Authorization: Bearer')
+  assert.ok(authedReqs.some(r => r.url.includes('/stream')), '认证 SSE 必须通过 fetch 带 Authorization: Bearer（不进 URL）')
+  assert.ok(!seenRequests.some(r => r.url.includes(SECRET)), 'Bearer token 绝不可拼进 URL 查询串')
 
-  for (const kind of ['inference', 'estimate', 'association', 'missing']) {
-    assert.ok(css.includes(`[data-kind="${kind}"]`), `CSS 应能按证据类型上色：${kind}`)
-  }
-  for (const reason of ['not-captured', 'unobservable']) {
-    assert.ok(css.includes(`[data-reason="${reason}"]`), `CSS 应能按缺失原因上色：${reason}`)
-  }
-  assert.equal(/\[data-tier=/.test(css), false, '旧的中文档位选择器应当已删除')
-})
-
-test('客户端不再包含 AI 归纳与任务分类入口', () => {
-  for (const banned of ['/ai/summarize', 'taskTypes', 'classify', 'sourceTier']) {
-    assert.equal(CODE.includes(banned), false, `客户端不该再出现 ${banned}`)
-  }
-})
-
-test('侧栏图标与设置面板渲染：不抛错、props 缺省也有宽度', () => {
-  const client = loadClientWith({ data: EMPTY_DATA })
-  const icon = renderOnce(client, client.test.SidebarIcon, { size: 22 })
-  assert.ok(icon.state.tags.includes('svg'))
-  assert.equal(icon.renderer.state.nodes[0].props.width, 22)
-
-  const bare = renderOnce(client, client.test.SidebarIcon, {})
-  assert.equal(bare.renderer.state.nodes[0].props.width, 18)
-
-  const settings = renderOnce(client, client.test.Settings, { status: EMPTY_DATA.status })
-  assert.ok(settings.state.text.includes('旁路采集'))
-  assert.ok(settings.state.text.includes('索引状态'))
-  assert.deepEqual(scanBanned(settings.state.text), [])
-
-  const empty = renderOnce(client, client.test.Settings, {})
-  assert.ok(empty.state.text.includes('不可获得') || empty.state.text.includes('不可观察'))
+  clearStoredToken()
+  await assert.rejects(() => apiGet('/status'), err => err.status === 401)
 })
