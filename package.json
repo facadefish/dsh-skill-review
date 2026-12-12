@@ -1,16 +1,18 @@
 {
   "name": "dsh-skill-review",
-  "version": "0.3.0",
-  "private": true,
-  "description": "Local, drill-down facts about DSH skill usage: overview → skill → session → instance.",
+  "version": "1.0.0",
+  "description": "Local-first, drill-down skill telemetry & deterministic workflow suite for DeepSeek Harness (DSH): core fact engine, SQLite index, live sidebar companion, and standalone CLI.",
   "keywords": [
     "dsh",
     "dsh-plugin",
+    "deepseek-harness",
     "skills",
     "skill-usage",
     "observability",
+    "telemetry",
     "local-first",
-    "session-logs"
+    "session-logs",
+    "cli"
   ],
   "homepage": "https://github.com/facadefish/dsh-skill-review#readme",
   "repository": {
@@ -22,33 +24,102 @@
   },
   "author": "facadefish",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
-  "main": "src/index.js",
+  "main": "./lib/index.js",
+  "types": "./lib/types/host/index.d.ts",
+  "bin": {
+    "dsh-skill-review": "./lib/cli.js"
+  },
   "exports": {
-    ".": "./src/index.js",
-    "./client": "./src/client.js",
+    ".": {
+      "types": "./lib/types/host/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./core": {
+      "types": "./lib/types/core/index.d.ts",
+      "default": "./lib/core.js"
+    },
+    "./schema": {
+      "types": "./lib/types/schema/telemetry.d.ts",
+      "default": "./lib/schema.js"
+    },
+    "./client": "./lib/client.js",
+    "./cli": "./lib/cli.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
   "files": [
-    "src",
-    "cordis.patch.yml"
+    "lib",
+    "locale",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "README_en.md",
+    "CHANGELOG.md",
+    "LICENSE"
   ],
   "dsh": {
+    "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
     "client": {
       "platform": "web",
       "immediately": false,
-      "inject": []
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ]
+    },
+    "compatibility": {
+      "dshReleases": {
+        "0.2.2-rc.1+": "compatible",
+        "0.2.3-alpha.1+": "compatible"
+      }
     }
   },
   "engines": {
-    "node": ">=24.9",
-    "dsh": ">=0.2.1-rc.2 <0.3.0"
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.1 <5.0.0",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0",
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0",
+    "@deepseek-ai/dsh-host-webserver": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0",
+    "@deepseek-ai/schemastery": ">=3.18.0 <4.0.0",
+    "react": "^18.2.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": { "optional": true },
+    "@deepseek-ai/dsh-client-locale": { "optional": true },
+    "@deepseek-ai/dsh-client-ui-primitives": { "optional": true },
+    "@deepseek-ai/dsh-client-ui-slots": { "optional": true },
+    "@deepseek-ai/dsh-host-webserver": { "optional": true },
+    "@deepseek-ai/schemastery": { "optional": true },
+    "react": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
   },
   "scripts": {
-    "test": "node --test tests/unit-*.test.mjs tests/smoke-host.test.mjs tests/client-mount.test.mjs tests/guard-*.test.mjs tests/e2e-corpus.test.mjs",
-    "test:ci": "node --test --test-concurrency=1 tests/unit-*.test.mjs tests/smoke-host.test.mjs tests/client-mount.test.mjs tests/guard-*.test.mjs tests/e2e-corpus.test.mjs"
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/unit-*.test.mjs tests/smoke-host.test.mjs tests/client-mount.test.mjs tests/guard-*.test.mjs tests/e2e-corpus.test.mjs tests/cli.test.mjs tests/diff-and-workflow.test.mjs",
+    "test:ci": "npm run typecheck && npm run build && node --test --test-concurrency=1 tests/unit-*.test.mjs tests/smoke-host.test.mjs tests/client-mount.test.mjs tests/guard-*.test.mjs tests/e2e-corpus.test.mjs tests/cli.test.mjs tests/diff-and-workflow.test.mjs && npm run pack:check",
+    "benchmark": "node scripts/benchmark.mjs",
+    "pack:check": "node scripts/pack-check.mjs",
+    "prepack": "npm run typecheck && npm run build",
+    "prepublishOnly": "npm run test:ci"
   }
 }

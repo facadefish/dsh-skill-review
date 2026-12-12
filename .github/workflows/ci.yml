@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    name: verify (${{ matrix.os }}, node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -26,7 +26,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+          cache: npm
 
-      # 本仓库没有任何运行时依赖，无需 npm install。
-      - name: Run tests
+      - name: Install devDependencies
+        run: npm ci
+
+      - name: Typecheck, build, test and pack:check
         run: npm run test:ci
