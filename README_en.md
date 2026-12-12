@@ -2,7 +2,7 @@
 
 [中文](README.md) | English
 
-MIT · Node ≥ 24.9 · DSH 0.2.2 & 0.2.3 · npm / GitHub Release / dshmarket
+MIT · Node ≥ 24.9 · DSH 0.2.2 & 0.2.3 · GitHub Release / dshmarket
 
 Local-first **skill observability & deterministic workflow suite** for DeepSeek Harness (DSH): turn "which skills are actually used, failing, duplicated, or bloated?" into **auditable, drill-down local facts** — Overview → Skill → Session → Usage Instance → Before/After Compare.
 
@@ -30,20 +30,22 @@ Open **Plugins → Add Plugin** (or `dshmarket`), search `dsh-skill-review`, ins
 ### Via `dsh` CLI
 
 ```bash
-dsh plugin --profile web add dsh-skill-review
-# Or install the prebuilt GitHub Release tarball:
-dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/latest/download/dsh-skill-review-1.0.0.tgz
+# Install the prebuilt GitHub Release tarball:
+dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/download/v1.0.0/dsh-skill-review-1.0.0.tgz
 ```
 
 ### Standalone CLI
 
+Install the CLI from the release tarball:
+
 ```bash
-npx dsh-skill-review scan --json
-npx dsh-skill-review audit --format md --out report.md
-npx dsh-skill-review audit --format html --locale en --out report.html
-npx dsh-skill-review audit --format json --fail-on-failures
-npx dsh-skill-review compare --split-at 2026-11-20 --json
-npx dsh-skill-review prompt --kind untriggered --locale en
+npm install -g ./dsh-skill-review-1.0.0.tgz
+dsh-skill-review scan --json
+dsh-skill-review audit --format md --out report.md
+dsh-skill-review audit --format html --locale en --out report.html
+dsh-skill-review audit --format json --fail-on-failures
+dsh-skill-review compare --split-at 2026-11-20 --json
+dsh-skill-review prompt --kind untriggered --locale en
 ```
 
 ## Development & Verification

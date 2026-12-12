@@ -2,7 +2,7 @@
 
 中文 | [English](README_en.md)
 
-MIT · Node ≥ 24.9 · DSH 0.2.2 & 0.2.3 · npm / GitHub Release / dshmarket
+MIT · Node ≥ 24.9 · DSH 0.2.2 & 0.2.3 · GitHub Release / dshmarket
 
 本机优先的 **DeepSeek Harness (DSH) 技能可观测性与确定性工作流** 插件及独立 CLI：
 把「目录里有几十个技能，模型到底用了哪几个、为什么失败、改了描述前后效果如何」变成**可下钻的本机事实**：总览 → 技能 → 会话 → 单次实例 → 版本对照。
@@ -35,11 +35,8 @@ MIT · Node ≥ 24.9 · DSH 0.2.2 & 0.2.3 · npm / GitHub Release / dshmarket
 ### 2. 使用 `dsh` CLI 安装
 
 ```bash
-# 从 npm 安装
-dsh plugin --profile web add dsh-skill-review
-
-# 或安装 GitHub Release 预构建包（免构建脚本授权）
-dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/latest/download/dsh-skill-review-1.0.0.tgz
+# 安装 GitHub Release 预构建包（免构建脚本授权）
+dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/download/v1.0.0/dsh-skill-review-1.0.0.tgz
 
 # 本地源码开发直连（先 npm run build）
 dsh plugin --profile web add link:<本仓库绝对路径>
@@ -47,13 +44,16 @@ dsh plugin --profile web add link:<本仓库绝对路径>
 
 ### 3. 独立 CLI 使用（离线只读审计）
 
+从 Release 下载 tarball 后全局安装：
+
 ```bash
-npx dsh-skill-review scan --json
-npx dsh-skill-review audit --format md --out report.md
-npx dsh-skill-review audit --format html --locale en --out report.html
-npx dsh-skill-review audit --format json --fail-on-failures
-npx dsh-skill-review compare --split-at 2026-11-20 --json
-npx dsh-skill-review prompt --kind untriggered --locale zh
+npm install -g ./dsh-skill-review-1.0.0.tgz
+dsh-skill-review scan --json
+dsh-skill-review audit --format md --out report.md
+dsh-skill-review audit --format html --locale en --out report.html
+dsh-skill-review audit --format json --fail-on-failures
+dsh-skill-review compare --split-at 2026-11-20 --json
+dsh-skill-review prompt --kind untriggered --locale zh
 ```
 
 ## 路由与 API
