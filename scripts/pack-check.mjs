@@ -59,6 +59,14 @@ for (const item of paths) {
   assert.ok(!DTS_TS_SPECIFIER.test(text), `Emitted declaration file contains .ts specifier (TS5097): ${item}`)
 }
 
+// Verify GitHub Actions workflows never use illegal `secrets.*` inside `steps[].if`
+for (const wf of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
+  const wfPath = path.join(ROOT, wf)
+  if (!fs.existsSync(wfPath)) continue
+  const wfText = fs.readFileSync(wfPath, 'utf8')
+  assert.ok(!/^\s*if:.*secrets\./m.test(wfText), `Illegal secrets context in steps.if: ${wf}`)
+}
+
 // Verify client bundle matches DSH __ModuleLoader__ contract
 const clientSrc = fs.readFileSync(path.join(ROOT, 'lib/client.js'), 'utf8')
 assert.ok(clientSrc.includes('window.__ModuleLoader__.load('), 'lib/client.js missing __ModuleLoader__.load wrapper')
