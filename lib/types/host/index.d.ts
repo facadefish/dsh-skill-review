@@ -1,4 +1,4 @@
-import { type PluginConfig } from './config.ts';
+import { type PluginConfig } from './config.js';
 export declare const name = "dsh-skill-review";
 export declare const version: string;
 export declare const inject: string[];
@@ -36,6 +36,10 @@ export declare const ConfigSchema: Readonly<{
                     type: string;
                     default: boolean;
                 };
+                trustForwardedOrigin: {
+                    type: string;
+                    default: boolean;
+                };
             };
         };
         agentTool: {
@@ -54,10 +58,6 @@ export declare const ConfigSchema: Readonly<{
                     type: string;
                     default: boolean;
                 };
-                showSessionPanelCard: {
-                    type: string;
-                    default: boolean;
-                };
             };
         };
     };
@@ -69,7 +69,7 @@ export declare function apply(ctx: any, rawConfig?: Record<string, any>): {
     name: string;
     version: string;
     config: PluginConfig;
-    paths: import("./config.ts").DataLayout;
+    paths: import("./config.js").DataLayout;
     capture: {
         record: (session: any, event: any) => void;
         flush: () => Promise<void>;
@@ -90,9 +90,9 @@ export declare function apply(ctx: any, rawConfig?: Record<string, any>): {
         captureFile: (sessionId: string) => string;
     };
     indexer: {
-        layout: import("./config.ts").DataLayout;
+        layout: import("./config.js").DataLayout;
         load: () => void;
-        refresh: (mode?: "incremental" | "full") => import("../storage/indexer.ts").IndexJobState;
+        refresh: (mode?: "incremental" | "full") => import("../storage/indexer.js").IndexJobState;
         cancel: () => void;
         close: () => void;
         status: () => {
@@ -104,7 +104,7 @@ export declare function apply(ctx: any, rawConfig?: Record<string, any>): {
             sessions: number;
             indexed: number;
             skills: number;
-            totals: import("../schema/telemetry.ts").ManifestTotals | null;
+            totals: import("../schema/telemetry.js").ManifestTotals | null;
             storage: {
                 sessionRows: number;
                 lruSize: number;
@@ -141,12 +141,12 @@ export declare function apply(ctx: any, rawConfig?: Record<string, any>): {
             current: string | null;
             error: string | null;
         } | null;
-        getManifest: () => import("../schema/telemetry.ts").TelemetryManifest | null;
-        getRecordLookup: () => import("../core/views.ts").RecordLookup;
-        getSession: (id: string) => import("../schema/telemetry.ts").SessionFactRecord | null;
-        getInstance: (sessionId: string, instanceId: string) => import("../schema/telemetry.ts").SkillInstance | null;
+        getManifest: () => import("../schema/telemetry.js").TelemetryManifest | null;
+        getRecordLookup: () => import("../core/views.js").RecordLookup;
+        getSession: (id: string) => import("../schema/telemetry.js").SessionFactRecord | null;
+        getInstance: (sessionId: string, instanceId: string) => import("../schema/telemetry.js").SkillInstance | null;
         searchSessions: (q: string, limit?: number) => string[];
-        listSessionSummaries: () => import("../schema/telemetry.ts").SessionSummaryRow[];
+        listSessionSummaries: () => import("../schema/telemetry.js").SessionSummaryRow[];
         readCapture: (id: string) => Promise<{
             ok: boolean;
             rows: Array<Record<string, any>>;
@@ -182,10 +182,10 @@ export declare function apply(ctx: any, rawConfig?: Record<string, any>): {
         }[];
         paths: string[];
     };
-    service: import("./service.ts").SkillReviewService;
-    registryProvider: (cwd?: string) => import("./registry.ts").RegistrySnapshot;
-    refreshRegistry: (cwd?: string) => Promise<import("./registry.ts").RegistrySnapshot>;
-    host: import("./compat.ts").HostDescription;
+    service: import("./service.js").SkillReviewService;
+    registryProvider: (cwd?: string) => import("./registry.js").RegistrySnapshot;
+    refreshRegistry: (cwd?: string) => Promise<import("./registry.js").RegistrySnapshot>;
+    host: import("./compat.js").HostDescription;
     stop(): void;
 };
 declare const _default: {
@@ -226,6 +226,10 @@ declare const _default: {
                         type: string;
                         default: boolean;
                     };
+                    trustForwardedOrigin: {
+                        type: string;
+                        default: boolean;
+                    };
                 };
             };
             agentTool: {
@@ -244,10 +248,6 @@ declare const _default: {
                         type: string;
                         default: boolean;
                     };
-                    showSessionPanelCard: {
-                        type: string;
-                        default: boolean;
-                    };
                 };
             };
         };
@@ -255,13 +255,13 @@ declare const _default: {
     apply: typeof apply;
 };
 export default _default;
-export { API_PREFIX, createApi, } from './api.ts';
-export { createCapture, listCaptured, readCapture, captureFile, } from './capture.ts';
-export { DEFAULTS, PLUGIN_ID, PLUGIN_VERSION, SCHEMA_VERSION, LEGACY_DATA_DIR_NAME, DATA_DIR_NAME, defaultDataDir, layout, normalizeConfig, resolveDshHome, } from './config.ts';
-export { adoptLegacyDataDir } from './datadir.ts';
-export { describeHost, lineOf, readHostRelease, COMPAT_SCHEMA } from './compat.ts';
-export { createRegistryTracker, findSkill, normalizeSkillRow, registryDigest, snapshotRegistry, } from './registry.ts';
-export { createIndexer, safeId, sessionFile } from '../storage/indexer.ts';
-export { untriggeredSkills } from '../core/metrics.ts';
-export { SkillReviewStore, SQLITE_APPLICATION_ID } from '../storage/sqlite-store.ts';
-export { createSkillReviewService } from './service.ts';
+export { API_PREFIX, createApi, } from './api.js';
+export { createCapture, listCaptured, readCapture, captureFile, } from './capture.js';
+export { DEFAULTS, PLUGIN_ID, PLUGIN_VERSION, SCHEMA_VERSION, LEGACY_DATA_DIR_NAME, DATA_DIR_NAME, defaultDataDir, layout, normalizeConfig, resolveDshHome, } from './config.js';
+export { adoptLegacyDataDir } from './datadir.js';
+export { describeHost, lineOf, readHostRelease, COMPAT_SCHEMA } from './compat.js';
+export { createRegistryTracker, findSkill, normalizeSkillRow, registryDigest, snapshotRegistry, } from './registry.js';
+export { createIndexer, safeId, sessionFile } from '../storage/indexer.js';
+export { untriggeredSkills } from '../core/metrics.js';
+export { SkillReviewStore, SQLITE_APPLICATION_ID } from '../storage/sqlite-store.js';
+export { createSkillReviewService } from './service.js';

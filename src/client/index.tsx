@@ -1,19 +1,17 @@
 /**
  * dsh-skill-review v1.0.0 — DSH Web/Desktop Client Entry.
  *
- * Registers up to 4 native DSH host surfaces with clean graceful degradation:
+ * Registers 3 verified DSH 0.2.2 / 0.2.3 host surfaces:
  *   1. `main` + `sidebar.panellist` — Precision Telemetry Workbench
- *   2. `sidebar.right.pane.tab` + `sidebarRightTabs` — Live in-conversation companion
- *   3. `conversation.session.panel.section` — Compact session skill badge strip
- *   4. `plugins.bundle.config` — Live settings card in DSH Plugins page
+ *   2. `sidebar.right.pane.tab` (+ `sidebar.right.pane.tab.title` & `sidebarRightTabs`) — Live companion
+ *   3. `plugins.bundle.config` — Live settings card in DSH Plugins page
  */
 import React from 'react'
-import { parseHash, routeToHash, type RouteState } from './api-client.ts'
+import { parseHash, routeToHash } from './api-client.ts'
 import { createTranslator, detectLang, DICT } from './i18n.ts'
 import { PRECISION_CSS } from './styles.ts'
 import { MainWorkspace } from './surfaces/MainWorkspace.tsx'
 import { RightSidebarTab } from './surfaces/RightSidebarTab.tsx'
-import { SessionPanelCard } from './surfaces/SessionPanelCard.tsx'
 import { BundleConfigCard } from './surfaces/BundleConfigCard.tsx'
 
 export const name = 'dsh-skill-review'
@@ -50,22 +48,46 @@ function mountStyles(): () => void {
 }
 
 export function apply(ctx: any) {
-  const lang = detectLang(ctx?.locale)
-  const t = createTranslator(lang)
-
-  // Register client locale dictionaries if host locale runtime supports it
-  try {
-    if (typeof ctx?.locale?.register === 'function') {
-      ctx.locale.register(MAIN_KEY, 'zh', DICT.zh)
-      ctx.locale.register(MAIN_KEY, 'en', DICT.en)
-    }
-  } catch {
-    // ignore locale registration variations across host builds
+  const warn = (msg: string) => {
+    if (typeof ctx?.logger?.warn === 'function') ctx.logger.warn(`${MAIN_KEY}: ${msg}`)
+    else console.warn(`${MAIN_KEY}: ${msg}`)
   }
+
+  let currentLang = detectLang(ctx?.locale)
+  let currentT = createTranslator(currentLang)
+  const t = (key: string) => currentT(key)
 
   const disposers: Array<() => void> = []
   const keep = (d: unknown) => {
     if (typeof d === 'function') disposers.push(d as () => void)
+  }
+
+  // Register client locale dictionaries and subscribe to host locale switches
+  try {
+    if (typeof ctx?.locale?.register === 'function') {
+      keep(ctx.locale.register(MAIN_KEY, DICT))
+    }
+  } catch (err: any) {
+    warn(`locale.register unavailable: ${err?.message ?? err}`)
+  }
+  try {
+    if (typeof ctx?.locale?.subscribe === 'function') {
+      keep(
+        ctx.locale.subscribe(() => {
+          currentLang = detectLang(ctx?.locale)
+          currentT = createTranslator(currentLang)
+        }),
+      )
+    } else if (typeof ctx?.on === 'function') {
+      keep(
+        ctx.on('locale/change', () => {
+          currentLang = detectLang(ctx?.locale)
+          currentT = createTranslator(currentLang)
+        }),
+      )
+    }
+  } catch {
+    // optional locale subscription
   }
 
   keep(mountStyles())
@@ -76,15 +98,18 @@ export function apply(ctx: any) {
       ? (sessionId: string) => uiWorkspace.openSession(sessionId)
       : undefined
 
-  // Deep link into @michengai/dsh-skills-manager if mounted in host
+  // Real DSH layout service (`layout.selectPanel(panelId)`)
   const openMainPanel = (panelKey: string, hash?: string) => {
     try {
       if (hash && typeof window !== 'undefined') window.location.hash = hash
-      const nav = ctx?.get?.('uiLayout') ?? ctx?.uiLayout ?? uiWorkspace
-      if (typeof nav?.openPanel === 'function') nav.openPanel(panelKey)
-      else if (typeof nav?.setActiveMain === 'function') nav.setActiveMain(panelKey)
-    } catch {
-      // ignore if host layout controller differs
+      const layout = ctx?.get?.('layout') ?? ctx?.layout ?? null
+      if (typeof layout?.selectPanel === 'function') {
+        layout.selectPanel(panelKey)
+      } else {
+        warn(`layout.selectPanel unavailable for panel "${panelKey}"`)
+      }
+    } catch (err: any) {
+      warn(`layout.selectPanel("${panelKey}") failed: ${err?.message ?? err}`)
     }
   }
 
@@ -96,21 +121,43 @@ export function apply(ctx: any) {
     openMainPanel('skills-manager', `#/skill/${encodeURIComponent(skillName)}`)
   }
 
+  const registerSlot = (slotName: string, factory: () => unknown) => {
+    if (typeof ctx?.slots?.inject === 'function') {
+      keep(ctx.slots.inject(slotName, factory))
+    } else {
+      keep(factory())
+    }
+  }
+
   // 1) Main full-screen Precision Telemetry Workbench + Left Sidebar Entry
   if (ctx?.slots && typeof ctx.slots.register === 'function') {
-    keep(
-      ctx.slots.register(
+    registerSlot('main', () => {
+      const disposeSlot = ctx.slots.register(
         { name: 'main', key: MAIN_KEY, locale: MAIN_KEY },
         () =>
           React.createElement(MainWorkspace, {
             onOpenSession: openSession,
             onOpenSkillsManager: openSkillsManager,
-            lang,
+            lang: currentLang,
             t,
           }),
-      ),
-    )
-    keep(
+      )
+      return () => {
+        try {
+          if (typeof disposeSlot === 'function') disposeSlot()
+        } finally {
+          try {
+            const layout = ctx?.get?.('layout') ?? ctx?.layout ?? null
+            const active = layout?.panelInfo?.getSnapshot?.()?.activePanelId
+            if (active === MAIN_KEY) layout.selectPanel(null)
+          } catch {
+            // layout service unavailable during teardown
+          }
+        }
+      }
+    })
+
+    registerSlot('sidebar.panellist', () =>
       ctx.slots.register(
         {
           name: 'sidebar.panellist',
@@ -125,42 +172,19 @@ export function apply(ctx: any) {
 
     // 2) Plugins page native config card (`plugins.bundle.config`)
     try {
-      keep(
+      registerSlot('plugins.bundle.config', () =>
         ctx.slots.register(
           { name: 'plugins.bundle.config', key: MAIN_KEY, locale: MAIN_KEY },
           (slotProps: { view?: string } = {}) =>
             slotProps?.view === 'summary' ? null : React.createElement(BundleConfigCard, { t }),
         ),
       )
-    } catch {
-      // optional slot in minimal hosts
-    }
-
-    // 3) Conversation Session Panel Summary Card (`conversation.session.panel.section`)
-    try {
-      keep(
-        ctx.slots.register(
-          {
-            name: 'conversation.session.panel.section',
-            id: MAIN_KEY,
-            order: 30,
-            label: () => t('nav.title'),
-            locale: MAIN_KEY,
-          },
-          (slotProps: { sessionId?: string } = {}) =>
-            React.createElement(SessionPanelCard, {
-              sessionId: slotProps?.sessionId ?? null,
-              onOpenFullAudit: openFullAudit,
-              t,
-            }),
-        ),
-      )
-    } catch {
-      // optional slot
+    } catch (err: any) {
+      warn(`plugins.bundle.config registration skipped: ${err?.message ?? err}`)
     }
   }
 
-  // 4) In-conversation Right Sidebar Companion (`sidebarRightTabs` + `sidebar.right.pane.tab`)
+  // 3) In-conversation Right Sidebar Companion (`sidebarRightTabs` + `sidebar.right.pane.tab`)
   if (typeof ctx?.inject === 'function') {
     try {
       const fork = ctx.inject(['sidebarRightTabs'], (subCtx: any) => {
@@ -202,7 +226,8 @@ export function apply(ctx: any) {
               subCtx.slots.register({ name: 'sidebar.right.pane.tab.title', key: RIGHT_TAB_ID }, () => t('sidebar.title')),
             )
           }
-        } catch {
+        } catch (err: any) {
+          warn(`right sidebar registration failed: ${err?.message ?? err}`)
           for (const d of subDisposers) d()
         }
         return () => {
@@ -210,8 +235,8 @@ export function apply(ctx: any) {
         }
       })
       if (fork && typeof fork.dispose === 'function') keep(() => fork.dispose())
-    } catch {
-      // optional right sidebar integration
+    } catch (err: any) {
+      warn(`sidebarRightTabs injection unavailable: ${err?.message ?? err}`)
     }
   }
 
@@ -237,10 +262,10 @@ export const __test__ = {
   CSS: PRECISION_CSS,
   parseHash,
   routeToHash,
+  detectLang,
   SidebarIcon,
   MainWorkspace,
   RightSidebarTab,
-  SessionPanelCard,
   BundleConfigCard,
 }
 

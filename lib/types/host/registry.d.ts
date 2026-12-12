@@ -1,4 +1,4 @@
-import type { RegistryRowLite, RegistrySnapshotLite } from '../core/metrics.ts';
+import type { RegistryRowLite, RegistrySnapshotLite } from '../core/metrics.js';
 export interface NormalizedRegistryRow extends RegistryRowLite {
     readonly name: string;
     readonly description: string;

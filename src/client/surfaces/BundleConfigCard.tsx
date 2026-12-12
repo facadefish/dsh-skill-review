@@ -67,16 +67,6 @@ export function BundleConfigCard(props: { t: (k: string) => string }) {
       </div>
       <div className="dsr-config-row">
         <div>
-          <div style={{ fontWeight: 550 }}>{t('settings.sessionPanel')}</div>
-        </div>
-        <NativeSwitch
-          checked={cfg.ui?.showSessionPanelCard !== false}
-          label={t('settings.sessionPanel')}
-          onChange={showSessionPanelCard => void update({ ui: { showSessionPanelCard } })}
-        />
-      </div>
-      <div className="dsr-config-row">
-        <div>
           <div style={{ fontWeight: 550 }}>{t('settings.agentTool')}</div>
           <div className="dsr-muted">{t('settings.agentToolHint')}</div>
         </div>

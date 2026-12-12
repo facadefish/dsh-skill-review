@@ -1,4 +1,4 @@
-import type { SkillResourceBase } from '../schema/telemetry.ts';
+import type { SkillResourceBase } from '../schema/telemetry.js';
 export declare function sha256(text: string): string;
 /** Concatenate all text blocks from `message.content[]`. */
 export declare function textOf(message: unknown): string;

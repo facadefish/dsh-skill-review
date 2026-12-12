@@ -10,6 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { dshLogAdapter } from '../adapters/dsh/adapter.ts'
 import { analyzeSession } from '../core/parse.ts'
 import { slimRecord } from '../core/record.ts'
@@ -168,8 +169,18 @@ export function runCli(argv: string[] = process.argv.slice(2)): number {
   return 2
 }
 
-// Execute when invoked directly as CLI binary
-const isMain = process.argv[1] && path.basename(process.argv[1]).startsWith('cli')
+// Execute when invoked directly as CLI binary (supports symlinks, npx, and renamed bins)
+const isMain = (() => {
+  const argv1 = process.argv[1]
+  if (!argv1) return false
+  try {
+    const selfPath = fs.realpathSync(fileURLToPath(import.meta.url))
+    const entryPath = fs.realpathSync(path.resolve(argv1))
+    return selfPath === entryPath
+  } catch {
+    return path.resolve(argv1) === path.resolve(fileURLToPath(import.meta.url))
+  }
+})()
 if (isMain) {
   process.exitCode = runCli(process.argv.slice(2))
 }

@@ -18,13 +18,13 @@ export declare const DEFAULTS: Readonly<{
     http: Readonly<{
         requireToken: false;
         token: null;
+        trustForwardedOrigin: false;
     }>;
     agentTool: Readonly<{
         enabled: false;
     }>;
     ui: Readonly<{
         showRightSidebarTab: true;
-        showSessionPanelCard: true;
     }>;
 }>;
 export interface PluginConfig {
@@ -45,13 +45,13 @@ export interface PluginConfig {
         requireToken: boolean;
         token: string | null;
         tokenFile: string;
+        trustForwardedOrigin: boolean;
     };
     agentTool: {
         enabled: boolean;
     };
     ui: {
         showRightSidebarTab: boolean;
-        showSessionPanelCard: boolean;
     };
 }
 export interface DataLayout {
@@ -112,6 +112,10 @@ export declare const CONFIG_DEFAULTS_JSON_SCHEMA: Readonly<{
                     type: string;
                     default: boolean;
                 };
+                trustForwardedOrigin: {
+                    type: string;
+                    default: boolean;
+                };
             };
         };
         agentTool: {
@@ -127,10 +131,6 @@ export declare const CONFIG_DEFAULTS_JSON_SCHEMA: Readonly<{
             type: string;
             properties: {
                 showRightSidebarTab: {
-                    type: string;
-                    default: boolean;
-                };
-                showSessionPanelCard: {
                     type: string;
                     default: boolean;
                 };

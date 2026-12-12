@@ -1,8 +1,8 @@
-import { type PluginConfig } from './config.ts';
-import type { HostDescription } from './compat.ts';
-import type { createIndexer } from '../storage/indexer.ts';
-import type { createCapture } from './capture.ts';
-import type { RegistrySnapshot } from './registry.ts';
+import { type PluginConfig } from './config.js';
+import type { HostDescription } from './compat.js';
+import type { createIndexer } from '../storage/indexer.js';
+import type { createCapture } from './capture.js';
+import type { RegistrySnapshot } from './registry.js';
 export declare const API_PREFIX = "/api/dsh-skill-review";
 export declare function sendJson(res: any, status: number, value: unknown): string;
 export interface CreateApiOptions {
@@ -17,6 +17,7 @@ export interface CreateApiOptions {
         rebuilt?: (id: string) => unknown;
     } | null;
     registryProvider?: () => RegistrySnapshot | null;
+    isAgentToolRegistered?: () => boolean;
     updateRuntimeConfig?: (patch: Record<string, any>) => PluginConfig;
     logger?: {
         warn?: (m: string) => void;

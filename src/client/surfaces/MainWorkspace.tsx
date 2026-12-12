@@ -324,8 +324,8 @@ export function MainWorkspace(props: {
                   <NativeButton onClick={() => void triggerRefresh('full')}>{t('action.fullRebuild')}</NativeButton>
                   <a
                     className="dsr-btn"
-                    href={`${API_BASE}/export`}
-                    download="dsh-skill-review-manifest.json"
+                    href={`${API_BASE}/report?format=json`}
+                    download="dsh-skill-review-report.json"
                     style={{ textDecoration: 'none' }}
                   >
                     {t('action.exportJson')}

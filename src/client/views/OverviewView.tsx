@@ -80,10 +80,10 @@ export function OverviewView(props: {
           </div>
         </div>
         <div className="dsr-kpi">
-          <div className="dsr-kpi-label">{t('label.skills')}</div>
+          <div className="dsr-kpi-label">{t('label.loadedSkills')}</div>
           <div className="dsr-kpi-val">{formatNumber(k.skills, unavail)}</div>
           <div className="dsr-kpi-sub">
-            {t('label.untriggered')}: {(data?.untriggered ?? []).length}
+            {t('label.totalSkills')}: {formatNumber(data?.totals?.skills, unavail)} · {t('label.untriggered')}: {(data?.untriggered ?? []).length}
           </div>
         </div>
         <div className="dsr-kpi">

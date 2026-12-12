@@ -70,7 +70,7 @@ export function InstanceDetailView(props: {
         {(data?.sections ?? []).map((section: any) => (
           <div key={section.key} className="dsr-card">
             <div className="dsr-card-head">
-              <h3 className="dsr-card-title">{section.title}</h3>
+              <h3 className="dsr-card-title">{t(`section.${section.key}`) !== `section.${section.key}` ? t(`section.${section.key}`) : section.title}</h3>
               <EvidenceBadge evidence={section.evidence} t={t} />
             </div>
             <div className="dsr-table-wrap">

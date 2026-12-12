@@ -1,4 +1,4 @@
-import { type SessionCounts, type SessionFactRecord, type SkillSourceKind } from '../schema/telemetry.ts';
+import { type SessionCounts, type SessionFactRecord, type SkillSourceKind } from '../schema/telemetry.js';
 export declare const EMPTY_COUNTS: Readonly<SessionCounts>;
 export declare function projectOf(cwd: unknown): string;
 export declare function skillNameFromArguments(arg: unknown): string;

@@ -83,11 +83,17 @@ export interface InstanceCatalogRelation {
     readonly catalogSeq: number | null;
     readonly catalogHash: string | null;
 }
+export type InstanceError = string | {
+    readonly reason?: string;
+    readonly message?: string;
+    readonly code?: string;
+    readonly [key: string]: unknown;
+};
 export interface InstanceLoad {
     readonly seq: number;
     readonly resultSeq: number | null;
     readonly ok: boolean | null;
-    readonly error: string | null;
+    readonly error: InstanceError | null;
     readonly ms: number | null;
     readonly chars: number | null;
     readonly tokensEst: number | null;
@@ -98,7 +104,7 @@ export interface InstanceLoad {
     readonly provider: string | null;
     readonly path: string | null;
     readonly emptyContent: boolean;
-    readonly tier?: 'log' | 'capture';
+    readonly tier?: 'direct' | 'log' | 'capture';
 }
 export interface TodoSnapshot {
     readonly content: string;

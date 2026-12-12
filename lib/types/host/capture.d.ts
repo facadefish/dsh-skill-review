@@ -1,4 +1,4 @@
-import type { RegistrySnapshot } from './registry.ts';
+import type { RegistrySnapshot } from './registry.js';
 export declare function captureFile(captureDir: string, sessionId: unknown): string;
 export interface LiveCaptureNotification {
     readonly sessionId: string;

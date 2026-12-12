@@ -1,6 +1,6 @@
-import { type HarnessLogAdapter, type SessionFactRecord, type SkillInstance, type TelemetryManifest } from '../schema/telemetry.ts';
-import { type RegistrySnapshotLite } from '../core/metrics.ts';
-import type { RecordLookup } from '../core/views.ts';
+import { type HarnessLogAdapter, type SessionFactRecord, type SkillInstance, type TelemetryManifest } from '../schema/telemetry.js';
+import { type RegistrySnapshotLite } from '../core/metrics.js';
+import type { RecordLookup } from '../core/views.js';
 export declare function safeId(id: unknown): string;
 export declare function sessionFile(dataLayout: {
     sessions: string;
@@ -41,7 +41,7 @@ type ChangeListener = (event: {
     skills: number;
 }) => void;
 export declare function createIndexer(options: IndexerOptions): {
-    layout: import("../host/config.ts").DataLayout;
+    layout: import("../host/config.js").DataLayout;
     load: () => void;
     refresh: (mode?: "incremental" | "full") => IndexJobState;
     cancel: () => void;
@@ -55,7 +55,7 @@ export declare function createIndexer(options: IndexerOptions): {
         sessions: number;
         indexed: number;
         skills: number;
-        totals: import("../schema/telemetry.ts").ManifestTotals | null;
+        totals: import("../schema/telemetry.js").ManifestTotals | null;
         storage: {
             sessionRows: number;
             lruSize: number;
@@ -97,7 +97,7 @@ export declare function createIndexer(options: IndexerOptions): {
     getSession: (id: string) => SessionFactRecord | null;
     getInstance: (sessionId: string, instanceId: string) => SkillInstance | null;
     searchSessions: (q: string, limit?: number) => string[];
-    listSessionSummaries: () => import("../schema/telemetry.ts").SessionSummaryRow[];
+    listSessionSummaries: () => import("../schema/telemetry.js").SessionSummaryRow[];
     readCapture: (id: string) => Promise<{
         ok: boolean;
         rows: Array<Record<string, any>>;

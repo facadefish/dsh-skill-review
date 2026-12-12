@@ -53,6 +53,8 @@ export const DICT: Record<LocaleLang, Record<string, string>> = {
     'label.sessions': '会话',
     'label.activeSessions': '含技能会话',
     'label.skills': '技能',
+    'label.loadedSkills': '触发过的技能',
+    'label.totalSkills': '出现过的全部技能',
     'label.loads': '模型加载',
     'label.userLoads': '显式调用',
     'label.failures': '失败',
@@ -145,12 +147,16 @@ export const DICT: Record<LocaleLang, Record<string, string>> = {
     'settings.capture': '旁路事件采集',
     'settings.autoRefresh': '自动增量刷新',
     'settings.rightSidebar': '会话右侧栏伴随面板',
-    'settings.sessionPanel': '会话面板摘要条',
     'settings.agentTool': '开放只读 Agent 工具（skill_review_facts）',
     'settings.agentToolHint': '默认关闭；开启后允许 Agent 在会话中查询本机技能使用事实（只读）。',
     'settings.on': '开',
     'settings.off': '关',
     'settings.saved': '已保存并即时生效',
+    'section.trigger': '触发',
+    'section.load': '加载',
+    'section.moment': '当时',
+    'section.impact': '后续',
+    'section.evidence': '证据链',
     'palette.placeholder': '输入技能名、会话标题或命令（Esc 关闭）…',
     'palette.views': '视图',
     'palette.actions': '操作',
@@ -204,6 +210,8 @@ export const DICT: Record<LocaleLang, Record<string, string>> = {
     'label.sessions': 'Sessions',
     'label.activeSessions': 'Active Sessions',
     'label.skills': 'Skills',
+    'label.loadedSkills': 'Loaded Skills',
+    'label.totalSkills': 'All Seen Skills',
     'label.loads': 'Model Loads',
     'label.userLoads': 'Explicit Calls',
     'label.failures': 'Failures',
@@ -296,12 +304,16 @@ export const DICT: Record<LocaleLang, Record<string, string>> = {
     'settings.capture': 'Sidecar Event Capture',
     'settings.autoRefresh': 'Auto Incremental Refresh',
     'settings.rightSidebar': 'Right Sidebar Companion Tab',
-    'settings.sessionPanel': 'Session Panel Summary Card',
     'settings.agentTool': 'Read-only Agent Tool (skill_review_facts)',
     'settings.agentToolHint': 'Off by default. Lets the Agent query local skill telemetry facts in read-only mode.',
     'settings.on': 'On',
     'settings.off': 'Off',
     'settings.saved': 'Saved and applied live',
+    'section.trigger': 'Trigger',
+    'section.load': 'Load',
+    'section.moment': 'Context',
+    'section.impact': 'Aftermath',
+    'section.evidence': 'Evidence Chain',
     'palette.placeholder': 'Jump to skill, session, view, or command (Esc to close)…',
     'palette.views': 'Views',
     'palette.actions': 'Actions',
@@ -312,14 +324,21 @@ export const DICT: Record<LocaleLang, Record<string, string>> = {
 
 export function detectLang(localeRuntime?: any): LocaleLang {
   try {
-    const active = typeof localeRuntime?.active === 'string'
-      ? localeRuntime.active
-      : typeof localeRuntime?.snapshot === 'function'
-        ? localeRuntime.snapshot()?.active
-        : typeof navigator !== 'undefined'
-          ? navigator.language
-          : 'zh'
-    return String(active ?? 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh'
+    const fromGetLocale = typeof localeRuntime?.getLocale === 'function' ? localeRuntime.getLocale() : null
+    const fromGetSnapshot = typeof localeRuntime?.getSnapshot === 'function' ? localeRuntime.getSnapshot() : null
+    const raw =
+      typeof fromGetLocale === 'string'
+        ? fromGetLocale
+        : typeof fromGetLocale?.active === 'string'
+          ? fromGetLocale.active
+          : typeof fromGetSnapshot?.active === 'string'
+            ? fromGetSnapshot.active
+            : typeof localeRuntime?.active === 'string'
+              ? localeRuntime.active
+              : typeof navigator !== 'undefined'
+                ? navigator.language
+                : 'zh'
+    return String(raw ?? 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh'
   } catch {
     return 'zh'
   }

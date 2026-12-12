@@ -1,4 +1,4 @@
-import type { CanonicalLogRead, HarnessLogDescriptor } from '../../schema/telemetry.ts';
+import type { CanonicalLogRead, HarnessLogDescriptor } from '../../schema/telemetry.js';
 export declare const LOG_BASENAME = "session.v4.jsonl.zstd";
 export declare function parseJsonLines(text: string): {
     lines: Array<Record<string, any>>;

@@ -1,4 +1,4 @@
-import type { RatioValue, SkillInstance } from '../schema/telemetry.ts';
+import type { RatioValue, SkillInstance } from '../schema/telemetry.js';
 export declare function ratio(numerator: number, denominator: number): RatioValue | null;
 export declare function num(value: unknown): string;
 export declare const UNAVAILABLE = "\u4E0D\u53EF\u83B7\u5F97";

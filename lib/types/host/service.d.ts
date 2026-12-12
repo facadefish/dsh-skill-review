@@ -5,11 +5,11 @@
  * and — when explicitly enabled by the user — Agents to query objective local
  * skill telemetry facts without touching raw session logs.
  */
-import type { TelemetryManifest, SessionFactRecord } from '../schema/telemetry.ts';
-import { untriggeredSkills } from '../core/metrics.ts';
-import { buildCompareView, buildOverview, buildSkillProfile, buildSkills, buildSessionView, type ViewQuery } from '../core/views.ts';
-import { buildDiagnosticPrompt, type DiagnosticTemplateKind } from '../core/prompts.ts';
-import type { createIndexer } from '../storage/indexer.ts';
+import type { TelemetryManifest, SessionFactRecord } from '../schema/telemetry.js';
+import { untriggeredSkills } from '../core/metrics.js';
+import { buildCompareView, buildOverview, buildSkillProfile, buildSkills, buildSessionView, type ViewQuery } from '../core/views.js';
+import { buildDiagnosticPrompt, type DiagnosticTemplateKind } from '../core/prompts.js';
+import type { createIndexer } from '../storage/indexer.js';
 export interface SkillReviewService {
     readonly version: string;
     isReady(): boolean;

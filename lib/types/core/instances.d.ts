@@ -1,4 +1,4 @@
-import type { BlankRange, CatalogSnapshot, CompactionRecord, RatioValue, SkillInstance, TimelineEvent, TodoSnapshot, TurnSpan, WorkspaceChangeRecord } from '../schema/telemetry.ts';
+import type { BlankRange, CatalogSnapshot, CompactionRecord, RatioValue, SkillInstance, TimelineEvent, TodoSnapshot, TurnSpan, WorkspaceChangeRecord } from '../schema/telemetry.js';
 export declare function joinSkillPath(dir: string | null | undefined): string | null;
 export interface InstanceCountBreakdown {
     readonly loads: number;

@@ -1,4 +1,4 @@
-import type { Evidence, InstanceCatalogRelation, SessionFactRecord, SessionSummaryRow, TelemetryManifest } from '../schema/telemetry.ts';
+import type { Evidence, InstanceCatalogRelation, SessionFactRecord, SessionSummaryRow, TelemetryManifest } from '../schema/telemetry.js';
 export interface ViewQuery {
     from?: string | number | null;
     to?: string | number | null;
@@ -38,8 +38,8 @@ export declare function buildOverview(manifest: TelemetryManifest | null | undef
         exposureSessions: number;
         inCatalogTriggeredSessions: number;
         triggeredSessions: number;
-        triggerRate: import("./index.ts").RatioValue | null;
-        failureRate: import("./index.ts").RatioValue | null;
+        triggerRate: import("./index.js").RatioValue | null;
+        failureRate: import("./index.js").RatioValue | null;
     };
     labels: {
         triggerRate: string;
@@ -54,7 +54,7 @@ export declare function buildOverview(manifest: TelemetryManifest | null | undef
         loads: number;
         failures: number;
     }[];
-    topSkills: import("./index.ts").SkillAggregateRow[];
+    topSkills: import("./index.js").SkillAggregateRow[];
     untriggered: {
         name: string;
         exposures: number;
@@ -69,7 +69,7 @@ export declare function buildOverview(manifest: TelemetryManifest | null | undef
     }[];
     projects: string[];
     summary: string;
-    totals: import("./index.ts").ManifestTotals | null;
+    totals: import("./index.js").ManifestTotals | null;
     builtAt: number | null;
 };
 export declare function buildSessions(manifest: TelemetryManifest | null | undefined, query?: ViewQuery): {
@@ -80,7 +80,7 @@ export declare function buildSessions(manifest: TelemetryManifest | null | undef
     builtAt: number | null;
 };
 export declare function buildSkills(manifest: TelemetryManifest | null | undefined, recordsById: RecordLookup | Map<string, SessionFactRecord>, query?: ViewQuery): {
-    rows: import("./index.ts").SkillAggregateRow[];
+    rows: import("./index.js").SkillAggregateRow[];
     total: number;
     builtAt: number | null;
     labels: {
@@ -89,7 +89,7 @@ export declare function buildSkills(manifest: TelemetryManifest | null | undefin
     };
 };
 export declare function buildSkillProfile(manifest: TelemetryManifest | null | undefined, recordsById: RecordLookup | Map<string, SessionFactRecord>, name: string, query?: ViewQuery): {
-    row: import("./index.ts").SkillAggregateRow;
+    row: import("./index.js").SkillAggregateRow;
     sources: (string | undefined)[];
     sessions: (SessionSummaryRow & {
         inCatalog: boolean;
@@ -102,7 +102,7 @@ export declare function buildSkillProfile(manifest: TelemetryManifest | null | u
         sessions: number;
         share: number | null;
     }[];
-    revisions: import("./diff.ts").SkillCatalogRevisionItem[];
+    revisions: import("./diff.js").SkillCatalogRevisionItem[];
     failureReasons: {
         reason: string;
         count: number;
@@ -128,11 +128,11 @@ export declare function buildSessionView(manifest: TelemetryManifest | null | un
             repeat?: boolean;
             sameContentAs?: string | null;
             injectionDuplicate?: boolean;
-            trigger: import("./index.ts").InstanceTrigger;
+            trigger: import("./index.js").InstanceTrigger;
             catalog: InstanceCatalogRelation;
-            load: import("./index.ts").InstanceLoad;
-            moment: import("./index.ts").InstanceMoment;
-            impact: import("./index.ts").InstanceImpact;
+            load: import("./index.js").InstanceLoad;
+            moment: import("./index.js").InstanceMoment;
+            impact: import("./index.js").InstanceImpact;
             activity: "active" | "no-activity" | "pending" | string;
             notes: string[];
             tier?: "log" | "capture";
@@ -149,33 +149,33 @@ export declare function buildSessionView(manifest: TelemetryManifest | null | un
             provider: string | null;
             chars: number;
             hash: string;
-            entries: readonly import("./index.ts").CatalogEntry[];
+            entries: readonly import("./index.js").CatalogEntry[];
             source?: "log" | "capture";
         }[];
         schemaVersion: number;
-        session: import("./index.ts").SessionMeta;
+        session: import("./index.js").SessionMeta;
         revision: {
             readonly mtimeMs: number | null;
             readonly sizeBytes: number | null;
         };
-        counts: import("./index.ts").SessionCounts;
+        counts: import("./index.js").SessionCounts;
         invocations: Array<Record<string, unknown>>;
         loads: Array<Record<string, unknown>>;
         results: Array<Record<string, unknown>>;
-        timeline: import("./index.ts").TimelineEvent[];
-        turns: import("./index.ts").TurnSpan[];
-        blanks: import("./index.ts").BlankRange[];
-        compactions: import("./index.ts").CompactionRecord[];
-        workspace: import("./index.ts").WorkspaceChangeRecord[];
+        timeline: import("./index.js").TimelineEvent[];
+        turns: import("./index.js").TurnSpan[];
+        blanks: import("./index.js").BlankRange[];
+        compactions: import("./index.js").CompactionRecord[];
+        workspace: import("./index.js").WorkspaceChangeRecord[];
         capture?: {
-            readonly coverage: import("./index.ts").CaptureCoverage | null;
+            readonly coverage: import("./index.js").CaptureCoverage | null;
         };
         unreadable?: string | null;
         notes?: string[];
     };
     summary: SessionSummaryRow | null;
     capture: {
-        coverage: import("./index.ts").CaptureCoverage | null;
+        coverage: import("./index.js").CaptureCoverage | null;
         evidence: Evidence;
     };
     captured: boolean;
@@ -195,10 +195,10 @@ export declare function buildInstanceView(manifest: TelemetryManifest | null | u
         title: string | null;
         project: string | null;
     };
-    instance: import("./index.ts").SkillInstance;
+    instance: import("./index.js").SkillInstance;
     catalogEvidence: Evidence;
     capture: {
-        coverage: import("./index.ts").CaptureCoverage | null;
+        coverage: import("./index.js").CaptureCoverage | null;
         instanceCoverage: "not-captured" | "unavailable" | "captured";
         evidence: Evidence;
     };
@@ -230,4 +230,4 @@ export interface CompareQuery {
     skill?: string | null;
 }
 /** Deterministic before/after window comparison view. */
-export declare function buildCompareView(manifest: TelemetryManifest | null | undefined, recordsById: RecordLookup | Map<string, SessionFactRecord>, query?: CompareQuery): import("./diff.ts").WindowComparisonResult;
+export declare function buildCompareView(manifest: TelemetryManifest | null | undefined, recordsById: RecordLookup | Map<string, SessionFactRecord>, query?: CompareQuery): import("./diff.js").WindowComparisonResult;

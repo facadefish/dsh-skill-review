@@ -1,4 +1,4 @@
-import { type CaptureCoverage, type SessionFactRecord, type SkillInstance } from '../schema/telemetry.ts';
+import { type CaptureCoverage, type SessionFactRecord, type SkillInstance } from '../schema/telemetry.js';
 export declare function captureCoverage(rows?: readonly Record<string, any>[]): CaptureCoverage | null;
 export declare function coverageForInstance(coverage: CaptureCoverage | null | undefined, instance: Partial<SkillInstance> | null | undefined): 'captured' | 'not-captured' | 'unavailable';
 export interface SlimRecordOptions {

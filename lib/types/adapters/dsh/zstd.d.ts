@@ -26,3 +26,12 @@ export declare function decodeZstdFrames(buf: Buffer): DecodedZstdResult;
  * (~10x faster on large 20k-frame logs) with per-frame fallback on corrupt frames.
  */
 export declare function decodeZstdFramesAsync(buf: Buffer): Promise<DecodedZstdResult>;
+/**
+ * Memory-bounded streaming multi-frame zstd line decoder.
+ * Emits lines incrementally without allocating a single 100MB+ decompressed string.
+ */
+export declare function streamZstdLinesAsync(buf: Buffer, onLine: (line: string) => void): Promise<{
+    frames: number;
+    failedFrames: number;
+    tornRecovered: boolean;
+}>;

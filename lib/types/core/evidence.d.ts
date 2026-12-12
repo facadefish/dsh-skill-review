@@ -1,4 +1,4 @@
-import type { Evidence, EvidenceKind, EvidenceReason, EvidenceSource } from '../schema/telemetry.ts';
+import type { Evidence, EvidenceKind, EvidenceReason, EvidenceSource } from '../schema/telemetry.js';
 export declare const EVIDENCE_KINDS: readonly EvidenceKind[];
 export declare const EVIDENCE_SOURCES: readonly EvidenceSource[];
 export declare const EVIDENCE_REASONS: readonly EvidenceReason[];

@@ -1,5 +1,5 @@
-import type { RatioValue, SessionFactRecord, SkillAggregateRow } from '../schema/telemetry.ts';
-import { type CatalogEntryDiff } from './catalog.ts';
+import type { RatioValue, SessionFactRecord, SkillAggregateRow } from '../schema/telemetry.js';
+import { type CatalogEntryDiff } from './catalog.js';
 export interface WindowMetricsSummary {
     readonly label: string;
     readonly from: number | null;

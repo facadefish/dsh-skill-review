@@ -1,4 +1,4 @@
-import { type SessionFactRecord, type SessionSummaryRow, type SkillAggregateRow, type TelemetryManifest } from '../schema/telemetry.ts';
+import { type SessionFactRecord, type SessionSummaryRow, type SkillAggregateRow, type TelemetryManifest } from '../schema/telemetry.js';
 export interface RegistryRowLite {
     readonly name: string;
     readonly description?: string;

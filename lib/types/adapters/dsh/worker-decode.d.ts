@@ -1,4 +1,4 @@
-import { slimRecord } from '../../core/record.ts';
+import { slimRecord } from '../../core/record.js';
 export interface WorkerDecodeRequest {
     readonly taskId: number;
     readonly jobs: Array<{

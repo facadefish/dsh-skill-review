@@ -1,4 +1,4 @@
-import { type SessionFactRecord, type TelemetryManifest } from '../schema/telemetry.ts';
+import { type SessionFactRecord, type TelemetryManifest } from '../schema/telemetry.js';
 export declare const SQLITE_APPLICATION_ID = 1146311217;
 export interface SessionSignatureRow {
     readonly id: string;
@@ -19,6 +19,10 @@ export declare class SkillReviewStore {
     readManifest(): TelemetryManifest | null;
     readAllSignatures(): Map<string, SessionSignatureRow>;
     getSession(id: string): SessionFactRecord | null;
+    getManyDetailed(ids: readonly string[]): {
+        records: SessionFactRecord[];
+        corruptedIds: string[];
+    };
     getMany(ids: readonly string[]): SessionFactRecord[];
     getAllRecords(): SessionFactRecord[];
     /** Full-text search via SQLite FTS5 across session titles, projects, cwds, and skill names. */
