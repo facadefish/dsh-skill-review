@@ -154,8 +154,18 @@ function loadClientModule(fakeReact = makeStatefulReact(), fetchStub = null) {
       head: { appendChild() {} },
     },
     navigator: { language: 'zh-CN', clipboard: { writeText: async () => {} } },
-    fetch: fetchStub ?? (async () => ({ ok: true, status: 200, json: async () => ({}) })),
+    sessionStorage: (() => {
+      const m = new Map()
+      return {
+        getItem: k => (m.has(k) ? m.get(k) : null),
+        setItem: (k, v) => m.set(k, String(v)),
+        removeItem: k => m.delete(k),
+      }
+    })(),
+    fetch: fetchStub ?? (async () => ({ ok: true, status: 200, text: async () => '{}', json: async () => ({}), blob: async () => ({}) })),
     EventSource: undefined,
+    AbortController,
+    TextDecoder,
     console,
     setTimeout,
     clearTimeout,
@@ -445,4 +455,157 @@ test('parseHash 与 routeToHash 覆盖全部 7 条深链并安全回落总览', 
 
   assert.equal(routeToHash({ view: 'compare', skill: 'alpha' }), '#/compare/alpha')
   assert.equal(routeToHash({ view: 'instance', sessionId: 's1', instanceId: 'i-5' }), '#/instance/s1/i-5')
+})
+
+test('P1-1：ctx 失活后触发 locale.subscribe / locale/change 回调不抛 inactive context 错误', () => {
+  const { mod } = loadClientModule()
+  let activeLocale = 'zh-CN'
+  let ctxInactive = false
+  const subscribers = []
+  const localeChangeHandlers = []
+
+  const localeService = {
+    getLocale: () => ({ active: activeLocale }),
+    subscribe(fn) {
+      subscribers.push(fn)
+      return () => {
+        const i = subscribers.indexOf(fn)
+        if (i >= 0) subscribers.splice(i, 1)
+      }
+    },
+    register: () => () => {},
+  }
+
+  const registeredSlots = []
+  const makeCtx = (withSubscribe) => ({
+    get locale() {
+      if (ctxInactive) throw new Error('cannot get required service "locale" in inactive context')
+      return withSubscribe ? localeService : { getLocale: localeService.getLocale, register: () => () => {} }
+    },
+    slots: {
+      inject: (_name, fn) => fn(),
+      register(meta, render) {
+        registeredSlots.push({ meta, render })
+        return () => {}
+      },
+    },
+    on(ev, fn) {
+      if (ev === 'locale/change') localeChangeHandlers.push(fn)
+      return () => {}
+    },
+    get: () => null,
+    effect: fn => fn(),
+  })
+
+  // Case A: subscribe path — ctx turns inactive right after apply()
+  const disposeA = mod.apply(makeCtx(true))
+  ctxInactive = true
+  activeLocale = 'en-US'
+  assert.equal(subscribers.length, 1)
+  assert.doesNotThrow(() => subscribers[0](), 'subscribe 回调不得在 ctx 失活后重新读取 ctx.locale')
+  const sideA = registeredSlots.find(s => s.meta.name === 'sidebar.panellist')
+  assert.equal(sideA.meta.label(), 'Skill Review', '语言切换后翻译器应已切到英文')
+  disposeA()
+
+  // Case B: fallback ctx.on('locale/change') path — ctx turns inactive right after apply()
+  ctxInactive = false
+  activeLocale = 'zh-CN'
+  registeredSlots.length = 0
+  const disposeB = mod.apply(makeCtx(false))
+  ctxInactive = true
+  assert.equal(localeChangeHandlers.length, 1)
+  assert.doesNotThrow(() => localeChangeHandlers[0]({ active: 'en-US' }), 'locale/change 回退回调不得抛错')
+  const sideB = registeredSlots.find(s => s.meta.name === 'sidebar.panellist')
+  assert.equal(sideB.meta.label(), 'Skill Review')
+  disposeB()
+})
+
+test('P1-2：开启 http.requireToken 后，UI 401 展示解锁卡片，解锁后 REST/下载/SSE 全量带 Bearer Token', async () => {
+  const seenRequests = []
+  const SECRET = 'test-bearer-secret-999'
+
+  const fetchStub = async (url, init = {}) => {
+    const headers = init.headers ?? {}
+    seenRequests.push({ url: String(url), method: init.method ?? 'GET', auth: headers.authorization ?? headers.Authorization ?? null })
+    const auth = headers.authorization ?? headers.Authorization ?? ''
+    if (auth !== `Bearer ${SECRET}`) {
+      return {
+        ok: false,
+        status: 401,
+        text: async () => JSON.stringify({ error: { code: 'unauthorized', message: '缺少 Bearer token' } }),
+        json: async () => ({ error: { code: 'unauthorized', message: '缺少 Bearer token' } }),
+      }
+    }
+    if (String(url).includes('/stream')) {
+      let sent = false
+      return {
+        ok: true,
+        status: 200,
+        body: {
+          getReader() {
+            return {
+              async read() {
+                if (sent) return { done: true, value: undefined }
+                sent = true
+                return {
+                  done: false,
+                  value: new TextEncoder().encode('event: indexed\ndata: {"sessions":4}\n\n'),
+                }
+              },
+            }
+          },
+        },
+      }
+    }
+    if (String(url).includes('/report')) {
+      return { ok: true, status: 200, blob: async () => ({ size: 16 }), text: async () => '{}' }
+    }
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ ok: true, kpis: { sessions: 4 }, totals: { skills: 2 }, topSkills: [], untriggered: [], trend: [], labels: {} }),
+      json: async () => ({ ok: true }),
+    }
+  }
+
+  const { mod, React } = loadClientModule(makeStatefulReact(), fetchStub)
+  const { apiGet, apiPost, apiDownload, setStoredToken, clearStoredToken } = mod.__test__
+  const t = key => mod.__test__.DICT.zh[key] ?? key
+
+  // 1) Without token: MainWorkspace hits 401 and renders Token Unlock Card
+  clearStoredToken()
+  React.__reset()
+  React.__beginRender()
+  renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  React.__flushEffects()
+  await new Promise(r => setTimeout(r, 15))
+  React.__beginRender()
+  const lockedTree = renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  const lockedText = collectText(lockedTree).join(' ')
+  assert.ok(lockedText.includes('已开启 Bearer Token 鉴权'), `401 时必须渲染令牌解锁卡片，实际：${lockedText.slice(0, 140)}`)
+
+  // 2) Unlock with Bearer token -> apiGet, apiPost, apiDownload, and authenticated SSE all send Authorization header
+  setStoredToken(SECRET)
+  const ov = await apiGet('/overview')
+  assert.equal(ov.ok, true)
+  const postRes = await apiPost('/refresh', { mode: 'incremental' })
+  assert.equal(postRes.ok, true)
+  await apiDownload('/report?format=json', 'report.json')
+
+  // Verify MainWorkspace authenticated fetch SSE fires with Bearer header
+  React.__reset()
+  React.__beginRender()
+  renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  React.__flushEffects()
+  await new Promise(r => setTimeout(r, 20))
+
+  const authedReqs = seenRequests.filter(r => r.auth === `Bearer ${SECRET}`)
+  assert.ok(authedReqs.some(r => r.url.includes('/overview')), 'apiGet 必须带 Authorization: Bearer')
+  assert.ok(authedReqs.some(r => r.url.includes('/refresh') && r.method === 'POST'), 'apiPost 必须带 Authorization: Bearer')
+  assert.ok(authedReqs.some(r => r.url.includes('/report?format=json')), 'apiDownload 必须带 Authorization: Bearer')
+  assert.ok(authedReqs.some(r => r.url.includes('/stream')), '认证 SSE 必须通过 fetch 带 Authorization: Bearer（不进 URL）')
+  assert.ok(!seenRequests.some(r => r.url.includes(SECRET)), 'Bearer token 绝不可拼进 URL 查询串')
+
+  clearStoredToken()
+  await assert.rejects(() => apiGet('/status'), err => err.status === 401)
 })

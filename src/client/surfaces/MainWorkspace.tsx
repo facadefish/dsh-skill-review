@@ -1,5 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { API_BASE, apiGet, apiPost, parseHash, routeToHash, useLiveStream, type RouteState } from '../api-client.ts'
+import {
+  API_BASE,
+  apiDownload,
+  apiGet,
+  apiPost,
+  clearStoredToken,
+  getStoredToken,
+  isAuthError,
+  onTokenChange,
+  parseHash,
+  routeToHash,
+  setStoredToken,
+  useLiveStream,
+  type RouteState,
+} from '../api-client.ts'
 import { CommandPalette } from '../components/CommandPalette.tsx'
 import type { LocaleLang } from '../i18n.ts'
 import { NativeButton, NativeTag } from '../primitives.ts'
@@ -29,6 +43,10 @@ export function MainWorkspace(props: {
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [authRequired, setAuthRequired] = useState(false)
+  const [tokenInput, setTokenInput] = useState('')
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [hasToken, setHasToken] = useState(() => Boolean(getStoredToken()))
   const [indexing, setIndexing] = useState(false)
   const [tick, setTick] = useState(0)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -72,15 +90,34 @@ export function MainWorkspace(props: {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  useEffect(
+    () =>
+      onTokenChange(() => {
+        setHasToken(Boolean(getStoredToken()))
+        setTick(v => v + 1)
+      }),
+    [],
+  )
+
   const onStreamEvent = useCallback((ev: { type: string }) => {
     if (ev.type === 'indexed' || ev.type === 'config') setTick(v => v + 1)
   }, [])
-  const { connected } = useLiveStream(onStreamEvent)
+  const { connected } = useLiveStream(onStreamEvent, !authRequired)
 
   // Fetch status
   useEffect(() => {
     let active = true
-    apiGet('/status').then(s => active && setStatus(s)).catch(() => {})
+    apiGet('/status')
+      .then(s => {
+        if (!active) return
+        setStatus(s)
+        setAuthRequired(false)
+        setAuthError(null)
+      })
+      .catch(err => {
+        if (!active) return
+        if (isAuthError(err)) setAuthRequired(true)
+      })
     return () => {
       active = false
     }
@@ -122,11 +159,16 @@ export function MainWorkspace(props: {
       .then(res => {
         if (!active) return
         setData(res)
+        setAuthRequired(false)
+        setAuthError(null)
         setLoading(false)
       })
       .catch(err => {
         if (!active) return
-        if (err?.status === 503 || err?.code === 'indexing') {
+        if (isAuthError(err)) {
+          setAuthRequired(true)
+          setError(null)
+        } else if (err?.status === 503 || err?.code === 'indexing') {
           setIndexing(true)
           setTimeout(() => active && setTick(v => v + 1), 1500)
         } else {
@@ -211,6 +253,13 @@ export function MainWorkspace(props: {
             href={`${API_BASE}/report?format=md&locale=${lang}`}
             download="dsh-skill-review-report.md"
             style={{ textDecoration: 'none' }}
+            onClick={e => {
+              if (!getStoredToken()) return
+              e.preventDefault()
+              void apiDownload(`/report?format=md&locale=${lang}`, 'dsh-skill-review-report.md').catch(err => {
+                if (isAuthError(err)) setAuthRequired(true)
+              })
+            }}
           >
             {t('action.exportMd')}
           </a>
@@ -222,7 +271,48 @@ export function MainWorkspace(props: {
 
       <main className="dsr-body">
         <div className="dsr-container">
-          {indexing ? (
+          {authRequired ? (
+            <div className="dsr-card" style={{ maxWidth: 520, margin: '24px auto' }}>
+              <div className="dsr-card-head">
+                <h3 className="dsr-card-title">{t('auth.requiredTitle')}</h3>
+              </div>
+              <p className="dsr-muted">{t('auth.requiredHint')}</p>
+              <form
+                className="dsr-toolbar"
+                onSubmit={async e => {
+                  e.preventDefault()
+                  const candidate = tokenInput.trim()
+                  if (!candidate) return
+                  setAuthError(null)
+                  setStoredToken(candidate)
+                  try {
+                    const s = await apiGet('/status')
+                    setStatus(s)
+                    setAuthRequired(false)
+                    setTokenInput('')
+                    setTick(v => v + 1)
+                  } catch (err) {
+                    clearStoredToken()
+                    setAuthError(isAuthError(err) ? t('auth.invalid') : String((err as Error)?.message ?? err))
+                  }
+                }}
+              >
+                <input
+                  type="password"
+                  className="dsr-input"
+                  style={{ flex: 1, minWidth: 220 }}
+                  placeholder={t('auth.placeholder')}
+                  value={tokenInput}
+                  onChange={e => setTokenInput(e.target.value)}
+                  autoComplete="off"
+                />
+                <NativeButton variant="primary" type="submit">
+                  {t('auth.unlock')}
+                </NativeButton>
+              </form>
+              {authError && <p style={{ color: 'var(--dsr-danger)', margin: '8px 0 0' }}>{authError}</p>}
+            </div>
+          ) : indexing ? (
             <div className="dsr-card">
               <p className="dsr-muted">{t('state.indexing')}</p>
             </div>
@@ -327,6 +417,13 @@ export function MainWorkspace(props: {
                     href={`${API_BASE}/report?format=json`}
                     download="dsh-skill-review-report.json"
                     style={{ textDecoration: 'none' }}
+                    onClick={e => {
+                      if (!getStoredToken()) return
+                      e.preventDefault()
+                      void apiDownload('/report?format=json', 'dsh-skill-review-report.json').catch(err => {
+                        if (isAuthError(err)) setAuthRequired(true)
+                      })
+                    }}
                   >
                     {t('action.exportJson')}
                   </a>
@@ -335,9 +432,27 @@ export function MainWorkspace(props: {
                     href={`${API_BASE}/report?format=html&locale=${lang}`}
                     download="dsh-skill-review-report.html"
                     style={{ textDecoration: 'none' }}
+                    onClick={e => {
+                      if (!getStoredToken()) return
+                      e.preventDefault()
+                      void apiDownload(`/report?format=html&locale=${lang}`, 'dsh-skill-review-report.html').catch(err => {
+                        if (isAuthError(err)) setAuthRequired(true)
+                      })
+                    }}
                   >
                     {t('action.exportHtml')}
                   </a>
+                  {hasToken && (
+                    <NativeButton
+                      variant="ghost"
+                      onClick={() => {
+                        clearStoredToken()
+                        setSettingsOpen(false)
+                      }}
+                    >
+                      {t('auth.clear')}
+                    </NativeButton>
+                  )}
                 </div>
               </div>
             </div>

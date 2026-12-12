@@ -7,7 +7,16 @@
  *   3. `plugins.bundle.config` — Live settings card in DSH Plugins page
  */
 import React from 'react'
-import { parseHash, routeToHash } from './api-client.ts'
+import {
+  apiDownload,
+  apiGet,
+  apiPost,
+  clearStoredToken,
+  getStoredToken,
+  parseHash,
+  routeToHash,
+  setStoredToken,
+} from './api-client.ts'
 import { createTranslator, detectLang, DICT } from './i18n.ts'
 import { PRECISION_CSS } from './styles.ts'
 import { MainWorkspace } from './surfaces/MainWorkspace.tsx'
@@ -48,12 +57,30 @@ function mountStyles(): () => void {
 }
 
 export function apply(ctx: any) {
+  let disposed = false
+  const logger = (() => {
+    try {
+      return ctx?.logger ?? null
+    } catch {
+      return null
+    }
+  })()
   const warn = (msg: string) => {
-    if (typeof ctx?.logger?.warn === 'function') ctx.logger.warn(`${MAIN_KEY}: ${msg}`)
+    if (typeof logger?.warn === 'function') logger.warn(`${MAIN_KEY}: ${msg}`)
     else console.warn(`${MAIN_KEY}: ${msg}`)
   }
 
-  let currentLang = detectLang(ctx?.locale)
+  // Capture locale service synchronously while ctx is active — Cordis throws if
+  // `ctx.locale` is accessed later inside callbacks after a scope becomes inactive.
+  const localeService = (() => {
+    try {
+      return ctx?.locale ?? null
+    } catch {
+      return null
+    }
+  })()
+
+  let currentLang = detectLang(localeService)
   let currentT = createTranslator(currentLang)
   const t = (key: string) => currentT(key)
 
@@ -64,24 +91,26 @@ export function apply(ctx: any) {
 
   // Register client locale dictionaries and subscribe to host locale switches
   try {
-    if (typeof ctx?.locale?.register === 'function') {
-      keep(ctx.locale.register(MAIN_KEY, DICT))
+    if (typeof localeService?.register === 'function') {
+      keep(localeService.register(MAIN_KEY, DICT))
     }
   } catch (err: any) {
     warn(`locale.register unavailable: ${err?.message ?? err}`)
   }
   try {
-    if (typeof ctx?.locale?.subscribe === 'function') {
+    if (typeof localeService?.subscribe === 'function') {
       keep(
-        ctx.locale.subscribe(() => {
-          currentLang = detectLang(ctx?.locale)
+        localeService.subscribe(() => {
+          if (disposed) return
+          currentLang = detectLang(localeService)
           currentT = createTranslator(currentLang)
         }),
       )
     } else if (typeof ctx?.on === 'function') {
       keep(
-        ctx.on('locale/change', () => {
-          currentLang = detectLang(ctx?.locale)
+        ctx.on('locale/change', (snapshot?: unknown) => {
+          if (disposed) return
+          currentLang = detectLang(snapshot ?? localeService)
           currentT = createTranslator(currentLang)
         }),
       )
@@ -92,7 +121,15 @@ export function apply(ctx: any) {
 
   keep(mountStyles())
 
-  const uiWorkspace = ctx?.get?.('uiWorkspace') ?? ctx?.uiWorkspace ?? null
+  const safeGet = (serviceName: string) => {
+    try {
+      return ctx?.get?.(serviceName) ?? ctx?.[serviceName] ?? null
+    } catch {
+      return null
+    }
+  }
+
+  const uiWorkspace = safeGet('uiWorkspace')
   const openSession =
     typeof uiWorkspace?.openSession === 'function'
       ? (sessionId: string) => uiWorkspace.openSession(sessionId)
@@ -102,7 +139,7 @@ export function apply(ctx: any) {
   const openMainPanel = (panelKey: string, hash?: string) => {
     try {
       if (hash && typeof window !== 'undefined') window.location.hash = hash
-      const layout = ctx?.get?.('layout') ?? ctx?.layout ?? null
+      const layout = safeGet('layout')
       if (typeof layout?.selectPanel === 'function') {
         layout.selectPanel(panelKey)
       } else {
@@ -241,6 +278,7 @@ export function apply(ctx: any) {
   }
 
   const cleanup = () => {
+    disposed = true
     for (const d of disposers) {
       try {
         d()
@@ -263,6 +301,12 @@ export const __test__ = {
   parseHash,
   routeToHash,
   detectLang,
+  apiGet,
+  apiPost,
+  apiDownload,
+  getStoredToken,
+  setStoredToken,
+  clearStoredToken,
   SidebarIcon,
   MainWorkspace,
   RightSidebarTab,

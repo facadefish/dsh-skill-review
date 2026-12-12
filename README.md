@@ -80,7 +80,7 @@ npx dsh-skill-review prompt --kind untriggered --locale zh
 
 - **会话日志严格只读**：索引器从不打开宿主会话写锁，写入口探针 `tests/guard-sessions.test.mjs` 证明对真实 `~/.dsh/sessions` 零写入。
 - **跨站拦截**：跨站 `Origin` 或 `Sec-Fetch-Site: cross-site` 在路由前直接 `403`。
-- **可选 Bearer Token**：开启 `http.requireToken` 后要求 256-bit Bearer token（懒生成 `0600` 权限文件于 `<dshHome>/skill-review/token`）。
+- **可选 Bearer Token**：开启 `http.requireToken` 后要求 256-bit Bearer token（懒生成 `0600` 权限文件于 `<dshHome>/skill-review/token`）；内置 UI 遇 `401` 时会自动弹出令牌解锁卡片，解锁后仅存当前标签页 `sessionStorage` 并通过 `Authorization: Bearer` 透传给全部 REST、流式 SSE 与报告下载请求。
 - 详细威胁模型见 [docs/privacy-and-auth.md](docs/privacy-and-auth.md)。
 
 ## 开发与验证

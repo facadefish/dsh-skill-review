@@ -38,6 +38,7 @@ token 模式默认关闭。开启后：
 - 可用 `http.token` 显式配置；未配置时首次请求懒生成 64 位 hex，写入 `<dshHome>/skill-review/token`（`0600`）。
 - 比较用 `sha256` + `timingSafeEqual`，避免长度与短路泄露。
 - 403 发生在路由之前，因此**未知路径 + 坏 Origin 也是 403，而不是 404**。
+- 插件内置 UI 在收到 `401 unauthorized` 时会展示令牌解锁卡片：用户粘贴本机 token 后，前端仅保存在当前标签页 `sessionStorage`（不写入 URL 查询串），并通过 `Authorization: Bearer <token>` 请求全部 REST 接口、流式 SSE（`fetch` 流）与脱敏报告下载。
 
 ## 3. 威胁模型
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { apiGet, useLiveStream } from '../api-client.ts'
+import { apiGet, isAuthError, onTokenChange, useLiveStream } from '../api-client.ts'
 import { formatNumber } from '../components/Evidence.tsx'
 import { NativeButton, NativeTag } from '../primitives.ts'
 
@@ -11,8 +11,11 @@ export function RightSidebarTab(props: {
   const { sessionId, onOpenFullAudit, t } = props
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(false)
+  const [authRequired, setAuthRequired] = useState(false)
   const [tick, setTick] = useState(0)
   const unavail = t('state.unavailable')
+
+  useEffect(() => onTokenChange(() => setTick(v => v + 1)), [])
 
   const handleStream = useCallback(
     (ev: { type: string; data: any }) => {
@@ -22,7 +25,7 @@ export function RightSidebarTab(props: {
     },
     [sessionId],
   )
-  const { connected } = useLiveStream(handleStream)
+  const { connected } = useLiveStream(handleStream, !authRequired)
 
   useEffect(() => {
     if (!sessionId) {
@@ -32,8 +35,16 @@ export function RightSidebarTab(props: {
     let active = true
     setLoading(true)
     apiGet(`/session?id=${encodeURIComponent(sessionId)}`)
-      .then(res => active && setData(res))
-      .catch(() => active && setData(null))
+      .then(res => {
+        if (!active) return
+        setData(res)
+        setAuthRequired(false)
+      })
+      .catch(err => {
+        if (!active) return
+        if (isAuthError(err)) setAuthRequired(true)
+        setData(null)
+      })
       .finally(() => active && setLoading(false))
     return () => {
       active = false
@@ -71,7 +82,9 @@ export function RightSidebarTab(props: {
           )}
         </div>
 
-        {loading && !data ? (
+        {authRequired ? (
+          <p className="dsr-muted">{t('auth.requiredTitle')}</p>
+        ) : loading && !data ? (
           <p className="dsr-muted">{t('state.loading')}</p>
         ) : !data ? (
           <p className="dsr-muted">{t('state.empty')}</p>

@@ -1,22 +1,40 @@
 import React, { useEffect, useState } from 'react'
-import { apiGet, apiPost } from '../api-client.ts'
-import { NativeSwitch, NativeTag } from '../primitives.ts'
+import { apiGet, apiPost, isAuthError, onTokenChange, setStoredToken } from '../api-client.ts'
+import { NativeButton, NativeSwitch, NativeTag } from '../primitives.ts'
 
 export function BundleConfigCard(props: { t: (k: string) => string }) {
   const { t } = props
   const [cfg, setCfg] = useState<any>(null)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [authRequired, setAuthRequired] = useState(false)
+  const [tokenDraft, setTokenDraft] = useState('')
+  const [tick, setTick] = useState(0)
+
+  useEffect(() => onTokenChange(() => setTick(v => v + 1)), [])
 
   useEffect(() => {
     let active = true
     apiGet('/config')
-      .then(data => active && setCfg(data))
-      .catch(err => active && setError(err?.message ?? 'load failed'))
+      .then(data => {
+        if (!active) return
+        setCfg(data)
+        setAuthRequired(false)
+        setError(null)
+      })
+      .catch(err => {
+        if (!active) return
+        if (isAuthError(err)) {
+          setAuthRequired(true)
+          setError(null)
+        } else {
+          setError(err?.message ?? 'load failed')
+        }
+      })
     return () => {
       active = false
     }
-  }, [])
+  }, [tick])
 
   async function update(patch: Record<string, any>) {
     setError(null)
@@ -26,10 +44,42 @@ export function BundleConfigCard(props: { t: (k: string) => string }) {
       setSaved(true)
       setTimeout(() => setSaved(false), 1800)
     } catch (err: any) {
-      setError(err?.message ?? 'save failed')
+      if (isAuthError(err)) setAuthRequired(true)
+      else setError(err?.message ?? 'save failed')
     }
   }
 
+  if (authRequired) {
+    return (
+      <div className="dsr-root" style={{ height: 'auto', minHeight: 0, background: 'transparent' }}>
+        <div style={{ fontWeight: 600, marginBottom: 4 }}>{t('auth.requiredTitle')}</div>
+        <p className="dsr-muted" style={{ marginTop: 0 }}>{t('auth.requiredHint')}</p>
+        <form
+          className="dsr-toolbar"
+          onSubmit={e => {
+            e.preventDefault()
+            if (!tokenDraft.trim()) return
+            setStoredToken(tokenDraft.trim())
+            setTokenDraft('')
+            setTick(v => v + 1)
+          }}
+        >
+          <input
+            type="password"
+            className="dsr-input"
+            style={{ flex: 1 }}
+            placeholder={t('auth.placeholder')}
+            value={tokenDraft}
+            onChange={e => setTokenDraft(e.target.value)}
+            autoComplete="off"
+          />
+          <NativeButton variant="primary" type="submit">
+            {t('auth.unlock')}
+          </NativeButton>
+        </form>
+      </div>
+    )
+  }
   if (error) return <p className="dsr-muted">{error}</p>
   if (!cfg) return <p className="dsr-muted">{t('state.loading')}</p>
 
