@@ -1,0 +1,12 @@
+import type { Evidence, EvidenceKind, EvidenceReason, EvidenceSource } from '../schema/telemetry.ts';
+export declare const EVIDENCE_KINDS: readonly EvidenceKind[];
+export declare const EVIDENCE_SOURCES: readonly EvidenceSource[];
+export declare const EVIDENCE_REASONS: readonly EvidenceReason[];
+export declare const fact: (source?: EvidenceSource, at?: number | null) => Evidence;
+export declare const association: (source?: EvidenceSource) => Evidence;
+export declare const inference: (source?: EvidenceSource) => Evidence;
+export declare const estimate: (source?: EvidenceSource) => Evidence;
+export declare const missing: (reason: EvidenceReason) => Evidence;
+export declare function coverageEvidence(coverage: 'captured' | 'not-captured' | 'unavailable'): Evidence;
+export declare function evidenceKey(evidence: Evidence | null | undefined): string | null;
+export declare function isEvidence(value: unknown): value is Evidence;
