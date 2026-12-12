@@ -2,6 +2,33 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，版本号遵循语义化版本。
 
+## [1.0.0] - 2026-12-12
+
+### Added
+
+- **Open Skill Telemetry Core & Schema** (`./core`, `./schema`): harness-agnostic canonical types, runtime validator, JSON Schema, and `HarnessLogAdapter` seam.
+- **RFC 8878 Structural Zstd Decoder + Worker Pool**: replaces naive magic-byte splitting with structural frame/block scanning, single-context streaming multi-frame decompression, torn-frame recovery, and `worker_threads` parallel batch decoding (~17× indexing throughput improvement on real multi-hundred-MB corpora).
+- **Node 24 Native `node:sqlite` Store**: zero-native-dependency WAL + FTS5 disposable derived index with `PRAGMA application_id` / `user_version` (`SCHEMA_VERSION = 6`), removing the 400-session cap and enabling instant restart boot.
+- **Precision Native DSH UI (4 Host Surfaces)**:
+  - Rebuilt full-screen workbench (`main` + `sidebar.panellist`) using `@deepseek-ai/dsh-client-ui-primitives` and host `--dsw-*` tokens, SVG weekly trend & turn/skill swimlane charts, virtualized session table, `⌘K` Quick Jump palette, and fully translated timeline codes (zh/en).
+  - Live in-conversation Right Sidebar Companion (`sidebar.right.pane.tab` + `sidebarRightTabs`) driven by SSE `/stream`.
+  - Compact Session Panel Summary Card (`conversation.session.panel.section`).
+  - Native Plugin Settings Card (`plugins.bundle.config`) with live runtime toggles (`POST /api/dsh-skill-review/config`, no host restart required).
+- **Deterministic Workflows**:
+  - Side-by-side Before/After Window & Revision Comparison (`#/compare`, `GET /compare`) and per-skill catalog description revision diff.
+  - One-click structured Diagnostic Prompts (`GET /prompt`: untriggered, failures, catalog-budget) with zero in-plugin LLM calls.
+  - Redacted Shareable Reports (`GET /report`: Markdown, Static HTML, JSON) with automatic path & UUID masking.
+  - Deep-link integration with `@michengai/dsh-skills-manager`.
+- **Ecosystem & Distribution**:
+  - Typed Cordis Service (`ctx.provide('skillReview', ...)`) and optional read-only Agent Tool `skill_review_facts` (disabled by default).
+  - Standalone CLI (`dsh-skill-review scan|audit|compare|prompt`) with CI `--fail-on-failures` gate.
+  - Public npm + GitHub Release prebuilt `.tgz` + `dshmarket` manifest (`dsh.manifestVersion: 1`, `dsh.compatibility.dshReleases` for DSH `0.2.2` & `0.2.3`, `locale/zh.json`, `locale/en.json`, `./icon`, aggregate double-mount guard in `cordis.patch.yml`).
+
+### Changed
+
+- Migrated entire codebase from zero-build JS to strict TypeScript + `esbuild` prebuilt output (`lib/*` + `lib/types/**/*.d.ts`) with automated `pack:check` verification.
+- Focused host compatibility on DSH `0.2.2` & `0.2.3` (dropped legacy `0.2.1` support).
+
 ## [Unreleased]
 
 ### Fixed

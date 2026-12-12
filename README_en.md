@@ -2,117 +2,60 @@
 
 [中文](README.md) | English
 
-MIT · Node ≥ 24.9 · DSH ≥ 0.2.1-rc.2 · private, not published
+MIT · Node ≥ 24.9 · DSH 0.2.2 & 0.2.3 · npm / GitHub Release / dshmarket
 
-Turn "are DSH skills actually being used?" into **drill-down local facts**: overview → skill → session → usage instance. Every number is derived from your own session logs; the plugin captures events on the side and never rewrites them or phones home.
+Local-first **skill observability & deterministic workflow suite** for DeepSeek Harness (DSH): turn "which skills are actually used, failing, duplicated, or bloated?" into **auditable, drill-down local facts** — Overview → Skill → Session → Usage Instance → Before/After Compare.
 
-> If you have ever wondered why a catalog of twenty skills keeps collapsing to the same two — this plugin answers exposure vs. real loads, failures, duplicates, and per-instance evidence.
+The core stays 100% factual (zero black-box scoring, zero LLM calls, read-only session logs, zero outbound network), paired with deterministic workflows (catalog revision diff, one-click diagnostic prompts, redacted reports, `dsh-skills-manager` deep links, Cordis service, and standalone CLI).
 
-## Features
+## Highlights
 
-- **Side capture, zero intrusion** — subscribes to `session/event` and appends raw events to its own data directory.
-- **Incremental index** — parses events into session facts, keeps a revision, refreshes only changed logs.
-- **Four drill-down levels** — overview, skill, session, usage instance; each level answers one question.
-- **Read-only API** — `/api/dsh-skill-review/*`; no write, delete, or execute entry points.
-- **Local first** — loopback only; cross-site browser requests get `403`; optional Bearer-token mode.
-- **Verifiable baseline** — a synthetic multi-frame zstd corpus pins seven totals and fifteen per-session fields.
+- **RFC 8878 Structural Zstd Decoder + Parallel Workers**: parses frame and block headers structurally (immune to embedded `28 b5 2f fd` magic bytes inside payloads, recovers torn final frames) with single-context streaming decompression. Indexes 835 real sessions (~340 MB compressed) in ~4.4s; incremental refreshes complete in <200ms.
+- **Zero-dependency Node 24 `node:sqlite` Index**: WAL mode, `PRAGMA application_id` / `user_version` disposable derived schema, FTS5 full-text search, no 400-session cap, instant restart boot.
+- **Four Native DSH Host Surfaces** (`@deepseek-ai/dsh-client-ui-primitives` + `--dsw-*` tokens):
+  - **Full Precision Telemetry Workbench** (`main` + `sidebar.panellist`): 7 drill-down views, SVG weekly bar & turn/skill swimlane charts, virtualized 5,000+ row tables, `⌘K` Quick Jump, bilingual zh/en localization.
+  - **Live Right-Sidebar Companion** (`sidebar.right.pane.tab` + SSE `/stream`): real-time skill exposures, loads, failures, duplicates, and estimated tokens for the active conversation.
+  - **Session Panel Summary Card** (`conversation.session.panel.section`).
+  - **Native Plugin Settings Card** (`plugins.bundle.config`): toggle sidecar capture, auto-refresh, sidebar surfaces, and optional read-only Agent Tool live without restarting DSH.
+- **Ecosystem Data Foundation & Standalone CLI**:
+  - Typed Cordis Service (`ctx.provide('skillReview', ...)`) + harness-agnostic `./core` and `./schema` subpath exports.
+  - Optional read-only Agent Tool `skill_review_facts` (off by default).
+  - Standalone CLI `dsh-skill-review` (`scan`, `audit`, `compare`, `prompt`) with CI exit gate (`--fail-on-failures`).
 
-## Install / Update
+## Installation
 
-This repository is **plugin source**, not a standalone service; the package is `private` and not published to npm.
+### In DSH Web / Desktop
 
-### In the DSH web or desktop app
+Open **Plugins → Add Plugin** (or `dshmarket`), search `dsh-skill-review`, install and enable.
 
-1. Open **Settings → Plugins**.
-2. Choose "Add from local directory" and point it at this repository root (use `link:` during development).
-3. Let DSH load the bundle; a "Skill Review" entry appears when it succeeds.
-
-### With the `dsh` CLI
-
-```bash
-dsh plugin --profile web add link:<absolute repo path>
-# or from an npm pack snapshot:
-dsh plugin --profile web add file:<repo>/.tmp/dsh-skill-review-0.3.0.tgz
-```
-
-This is equivalent to `pnpm add <spec>` inside `~/.dsh/profiles/web` plus registering the bundle name. Hot reload applies immediately when available; otherwise restart DSH.
-
-## Usage
-
-| Entry | Question it answers | How to open |
-| --- | --- | --- |
-| Overview | How many sessions, skills, loads, failures? | sidebar entry or `#/overview` |
-| Skills | Which skills were exposed, which were actually loaded? | `#/skills` |
-| Skill detail | Trigger rate, failure rate, duplicate loads for one skill | click a skill name |
-| Sessions | Did the catalog change in this session, how many loads? | `#/sessions` |
-| Session detail | Timeline, compaction, changed files, blank stretches | click a session title |
-| Instance | Who triggered this load, with what arguments, and did it fail? | click an instance |
-
-Two rules that are easy to get wrong:
-
-- **Exposure ≠ usage** — `catalog` only means the skill appeared in the injected list; `load` requires a real `skill` tool call.
-- **Republish is judged by catalog hash** — a changed catalog (even one description line) counts once, not per message.
-
-## ⚙️ Settings
-
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `dataDir` | `<dshHome>/skill-review` | capture and index directory |
-| `sessionsRoot` | `<dshHome>/sessions` | session log root |
-| `capture.enabled` | `true` | subscribe and append events |
-| `index.autoRefresh` | `true` | refresh the index automatically |
-| `index.maxSessions` | `5000` | cap sessions per index pass |
-| `http.requireToken` | `false` | require `Authorization: Bearer <token>` |
-| `http.token` | empty | explicit token (tests) |
-| `http.tokenFile` | `<dshHome>/skill-review/token` | token file path |
-
-`dshHome` comes from `DSH_HOME`, falling back to `~/.dsh`.
-
-## Routes
-
-```
-#/overview
-#/skills
-#/sessions
-#/skill/<name>
-#/session/<session id>
-#/instance/<session id>/<instance id>
-```
-
-Read-only API prefix: `/api/dsh-skill-review` (`status`, `overview`, `skills`, `skill`, `sessions`, `session`, `instance`, `export`); `POST /refresh` only triggers reindexing.
-
-## Privacy and threat model
-
-- Bind to loopback only; never expose this service to the internet or a reverse proxy.
-- Cross-site browser requests are rejected: mismatched `Origin` → `403`, `Sec-Fetch-Site: cross-site` → `403`; requests without `Origin` (curl, scripts) pass.
-- Optional token mode: every non-`OPTIONS` request must carry a Bearer token; if none is configured, the first request lazily generates a 64-hex token at `~/.dsh/skill-review/token` with mode `0600`.
-- **This is not a sandbox.** Origin/token checks stop other websites in your browser and processes that do not know the token; they cannot stop a local process running as the same user, which can already read `~/.dsh`. Token mode raises the bar only.
-
-See [docs/privacy-and-auth.md](docs/privacy-and-auth.md) for the full matrix.
-
-## Notes
-
-- Historical sessions cannot be backfilled; capture-only fields show "plugin was not installed at the time".
-- Rates always carry numerator and denominator; a zero denominator renders "unavailable", never `0`.
-- "Inferred" tiers are heuristics, shown with their basis — not facts.
-- Upgrading from the previous insight-named version: on first start the plugin copies the old data directory to `<dshHome>/skill-review` once and keeps the old directory as a backup; if the copy fails it falls back to the old directory. See [docs/compatibility.md](docs/compatibility.md).
-
-## Docs
-
-- [docs/architecture.md](docs/architecture.md) — data flow, module boundaries, invariants.
-- [docs/compatibility.md](docs/compatibility.md) — DSH/Node versions, platforms, data directory, rename migration.
-- [docs/privacy-and-auth.md](docs/privacy-and-auth.md) — auth matrix and threat model.
-- [docs/specs/](docs/specs/) — frozen design and implementation specs.
-
-## Development
+### Via `dsh` CLI
 
 ```bash
-npm test          # full suite, parallel by default
-npm run test:ci   # full suite, concurrency 1 (same as CI)
-node scan-skills.mjs  # read-only scan of local logs, prints seven totals
+dsh plugin --profile web add dsh-skill-review
+# Or install the prebuilt GitHub Release tarball:
+dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/latest/download/dsh-skill-review-1.0.0.tgz
 ```
 
-Every test file owns its own `.tmp/<name>/` root; `tests/e2e-corpus.test.mjs` runs the real indexer over four multi-frame zstd sessions; `tests/guard-*.test.mjs` keep frozen hashes frozen, the file whitelist tight, and `~/.dsh` untouched. `tests/verify-real.mjs` requires an explicit `--reference <snapshot>`.
+### Standalone CLI
+
+```bash
+npx dsh-skill-review scan --json
+npx dsh-skill-review audit --format md --out report.md
+npx dsh-skill-review audit --format html --locale en --out report.html
+npx dsh-skill-review audit --format json --fail-on-failures
+npx dsh-skill-review compare --split-at 2026-11-20 --json
+npx dsh-skill-review prompt --kind untriggered --locale en
+```
+
+## Development & Verification
+
+```bash
+npm install
+npm run typecheck
+npm run build
+npm run test:ci      # typecheck + build + 136 tests + pack:check
+npm run benchmark    # read-only benchmark on local ~/.dsh/sessions
+```
 
 ## License
 
