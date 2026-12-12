@@ -15,7 +15,7 @@ import {
   profileSummary,
   ratio,
   sessionSummary,
-} from '../src/lib/summarize.js'
+} from '../lib/core.js'
 import { BANNED, TIERS, assertNoBanned, pct, scanBanned } from './helpers/copy-policy.mjs'
 
 const BANNED_WORDS = ['导致', '带来', '促成', '因为', '所以', '证明', '说明', '显著提升']

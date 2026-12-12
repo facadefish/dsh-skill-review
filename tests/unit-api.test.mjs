@@ -11,10 +11,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { boot, call, BASE } from './helpers/host-harness.mjs'
-import { API_PREFIX } from '../src/lib/api.js'
-import { weekKey } from '../src/lib/time-bucket.js'
-import { missing } from '../src/lib/evidence.js'
-import { catalogDigest } from '../src/lib/catalog.js'
+import { API_PREFIX } from '../lib/index.js'
+import { weekKey } from '../lib/core.js'
+import { missing } from '../lib/core.js'
+import { catalogDigest } from '../lib/core.js'
 
 /**
  * 用给定的两批目录条目重写会话日志：两条 skill-catalog 消息，没有调用。
@@ -54,8 +54,9 @@ function writeCatalogLog(file, sessionId, firstEntries, secondEntries) {
 }
 
 const SPEC_ROUTES = [
-  'GET /status', 'POST /refresh', 'GET /job', 'GET /overview', 'GET /skills', 'GET /skill',
-  'GET /sessions', 'GET /session', 'GET /instance', 'POST /dev/rebuild', 'GET /export',
+  'GET /status', 'POST /refresh', 'GET /job', 'GET /jobs', 'GET /overview', 'GET /skills', 'GET /skill',
+  'GET /sessions', 'GET /session', 'GET /instance', 'GET /compare', 'GET /prompt', 'GET /report',
+  'GET /config', 'POST /config', 'POST /dev/rebuild', 'GET /export', 'GET /stream',
 ]
 
 test('路由表覆盖接口契约里的每一条', async (t) => {

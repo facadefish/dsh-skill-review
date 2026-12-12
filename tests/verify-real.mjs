@@ -21,9 +21,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { analyzeSession } from '../src/lib/parse.js'
-import { listSessionLogs, readSessionLog } from '../src/lib/logfile.js'
-import { republishCount } from '../src/lib/catalog.js'
+import { analyzeSession } from '../lib/core.js'
+import { listSessionLogs, readSessionLog } from '../lib/core.js'
+import { republishCount } from '../lib/core.js'
 
 const EXCLUDE_WINDOW_MS = 5 * 60 * 1000
 const ROOT = path.join(os.homedir(), '.dsh', 'sessions')

@@ -11,7 +11,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { API_PREFIX } from '../src/lib/api.js'
+import { API_PREFIX } from '../lib/index.js'
 import { boot, call } from './helpers/host-harness.mjs'
 
 const TMP = path.resolve('.tmp/unit-auth')

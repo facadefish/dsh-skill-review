@@ -4,7 +4,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRegistryTracker, findSkill, normalizeSkillRow, registryDigest, snapshotRegistry } from '../src/lib/registry.js'
+import { createRegistryTracker, findSkill, normalizeSkillRow, registryDigest, snapshotRegistry } from '../lib/index.js'
 
 test('normalizeSkillRow 只留可落盘的字段，缺什么兜什么', () => {
   const row = normalizeSkillRow({

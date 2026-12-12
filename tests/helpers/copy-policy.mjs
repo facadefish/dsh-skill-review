@@ -7,7 +7,7 @@
  *
  * 依赖的常量仍从 summarize.js 取，避免同一个字面量写两份。
  */
-import { NOT_CAPTURED, UNAVAILABLE, ratio } from '../../src/lib/summarize.js'
+import { NOT_CAPTURED, UNAVAILABLE, ratio } from '../../lib/core.js'
 
 export const TIERS = Object.freeze(['直接记录', '关联行为', '推定', '不可观察', '估算'])
 

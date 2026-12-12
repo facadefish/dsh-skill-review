@@ -11,9 +11,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { apply } from '../src/index.js'
-import { defaultDataDir } from '../src/lib/config.js'
-import { adoptLegacyDataDir, LEGACY_DATA_DIR_NAME } from '../src/lib/datadir.js'
+import { apply } from '../lib/index.js'
+import { defaultDataDir } from '../lib/index.js'
+import { adoptLegacyDataDir, LEGACY_DATA_DIR_NAME } from '../lib/index.js'
 import { makeCtx } from './helpers/host-harness.mjs'
 
 const TEST_ROOT = path.resolve('.tmp/unit-datadir')

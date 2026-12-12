@@ -13,8 +13,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { apply } from '../src/index.js'
-import { readSessionLog, listSessionLogs } from '../src/lib/logfile.js'
+import { apply } from '../lib/index.js'
+import { readSessionLog, listSessionLogs } from '../lib/core.js'
 import { makeCtx, fakeSkills } from './helpers/host-harness.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))

@@ -8,8 +8,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createCapture, listCaptured, readCapture } from '../src/lib/capture.js'
-import { captureCoverage, coverageForInstance } from '../src/lib/record.js'
+import { createCapture, listCaptured, readCapture } from '../lib/index.js'
+import { captureCoverage, coverageForInstance } from '../lib/core.js'
 
 const TMP = path.resolve('.tmp/unit-capture')
 const CAPTURE_DIR = path.join(TMP, 'capture')

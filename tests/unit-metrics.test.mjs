@@ -6,12 +6,12 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeSession } from '../src/lib/parse.js'
-import { sha256 } from '../src/lib/text.js'
-import { buildManifest, sessionRow } from '../src/lib/metrics.js'
-import { countInstances, failureRate } from '../src/lib/instances.js'
-import { safeId, sessionFile, untriggeredSkills } from '../src/lib/indexer.js'
-import { mergeCapture, slimRecord } from '../src/lib/record.js'
+import { analyzeSession } from '../lib/core.js'
+import { sha256 } from '../lib/core.js'
+import { buildManifest, sessionRow } from '../lib/core.js'
+import { countInstances, failureRate } from '../lib/core.js'
+import { safeId, sessionFile, untriggeredSkills } from '../lib/index.js'
+import { mergeCapture, slimRecord } from '../lib/core.js'
 
 const HEADER = { type: 'session', version: 4, id: 's-metrics', createdAt: 1_700_000_000_000, cwd: 'C:\\proj\\demo', isSeeded: false }
 
@@ -104,7 +104,7 @@ test('buildManifest：曝光/触发/注入字符与未触发技能', () => {
   record.capture = { coverage: { fromSeq: 1, toSeq: 99, since: 100 } }
   const manifest = buildManifest([record], { builtAt: 123, registry })
 
-  assert.equal(manifest.schemaVersion, 5)
+  assert.equal(manifest.schemaVersion, 6)
   assert.equal(manifest.builtAt, 123)
   assert.equal(manifest.captureSince, 100)
   assert.equal(manifest.registryHash, 'reg-hash')

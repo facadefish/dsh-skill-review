@@ -101,8 +101,8 @@ test('全量索引真日志时不往 ~/.dsh 写任何东西', async (t) => {
   assert.deepEqual(spy.writes.filter((entry) => isInside(DSH_HOME, entry.target)), [],
     '插件往 ~/.dsh 写了东西')
 
-  // 索引产物确实落在测试目录
-  assert.ok(fs.existsSync(path.join(TEST_ROOT, 'data', 'manifest.json')), '索引产物应落在测试目录')
+  // 索引产物确实落在测试目录（SQLite 派生索引）
+  assert.ok(fs.existsSync(path.join(TEST_ROOT, 'data', 'index.sqlite')), '索引产物应落在测试目录')
 })
 
 test('只读打开：真实日志目录的所有权没有被插件动过', async (t) => {

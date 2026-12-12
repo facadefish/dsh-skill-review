@@ -18,9 +18,9 @@ import {
   UNAVAILABLE,
   UNOBSERVABLE,
   captureNotice,
-} from '../src/lib/summarize.js'
+} from '../lib/core.js'
 import { captureOnly } from './helpers/copy-policy.mjs'
-import { coverageEvidence, evidenceKey, fact, inference, isEvidence, missing } from '../src/lib/evidence.js'
+import { coverageEvidence, evidenceKey, fact, inference, isEvidence, missing } from '../lib/core.js'
 import { boot, call, API_PREFIX } from './helpers/host-harness.mjs'
 
 test('captureOnly：有值就给值，三种沉默各自不同', () => {
