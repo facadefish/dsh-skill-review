@@ -107,36 +107,52 @@ export function registerOptionalAgentTool(
       },
       required: ['action'],
     },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Auditable read-only telemetry facts payload.',
+      },
+      render(_args: unknown, value: unknown) {
+        return [{ type: 'text', text: JSON.stringify(value, null, 2) }]
+      },
+    },
     async execute(args: { action?: string; name?: string; limit?: number }) {
       if (!service.isReady()) {
-        return JSON.stringify({ ready: false, message: 'Skill Review index is still building.' })
+        return { ready: false, message: 'Skill Review index is still building.' }
       }
       const limit = Math.max(1, Math.min(50, Number(args?.limit) || 20))
       if (args?.action === 'overview') {
         const ov = service.getOverview()
-        return JSON.stringify({ kpis: ov?.kpis, topSkills: ov?.topSkills.slice(0, limit), untriggered: ov?.untriggered.slice(0, limit) })
+        return {
+          ready: true,
+          kpis: ov?.kpis ?? null,
+          topSkills: (ov?.topSkills ?? []).slice(0, limit),
+          untriggered: (ov?.untriggered ?? []).slice(0, limit),
+        }
       }
       if (args?.action === 'untriggered') {
-        return JSON.stringify({ untriggered: service.getUntriggered().slice(0, limit) })
+        return { ready: true, untriggered: service.getUntriggered().slice(0, limit) }
       }
       if (args?.action === 'skills') {
         const list = service.listSkills()
-        return JSON.stringify({ total: list?.total ?? 0, rows: (list?.rows ?? []).slice(0, limit) })
+        return { ready: true, total: list?.total ?? 0, rows: (list?.rows ?? []).slice(0, limit) }
       }
       if (args?.action === 'skill' && args.name) {
         try {
           const prof = service.getSkill(args.name)
-          return JSON.stringify({
-            row: prof?.row,
-            failureReasons: prof?.failureReasons,
-            revisions: prof?.revisions,
-            coParticipants: prof?.coParticipants,
-          })
+          return {
+            ready: true,
+            row: prof?.row ?? null,
+            failureReasons: prof?.failureReasons ?? [],
+            revisions: prof?.revisions ?? [],
+            coParticipants: prof?.coParticipants ?? [],
+          }
         } catch (err: any) {
-          return JSON.stringify({ error: String(err?.message ?? err) })
+          return { ready: true, error: String(err?.message ?? err) }
         }
       }
-      return JSON.stringify({ error: 'unsupported action; expected overview | untriggered | skills | skill' })
+      return { ready: true, error: 'unsupported action; expected overview | untriggered | skills | skill' }
     },
   }
 

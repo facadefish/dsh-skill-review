@@ -17,9 +17,9 @@ export function defaultDataDir(dshHome: string): string {
 export const DEFAULTS = Object.freeze({
   capture: Object.freeze({ enabled: true, maxLineBytes: 64 * 1024 }),
   index: Object.freeze({ autoRefresh: true, maxSessions: 5000, refreshIntervalMs: 5 * 60 * 1000, parallelWorkers: 4 }),
-  http: Object.freeze({ requireToken: false, token: null }),
+  http: Object.freeze({ requireToken: false, token: null, trustForwardedOrigin: false }),
   agentTool: Object.freeze({ enabled: false }),
-  ui: Object.freeze({ showRightSidebarTab: true, showSessionPanelCard: true }),
+  ui: Object.freeze({ showRightSidebarTab: true }),
 })
 
 export interface PluginConfig {
@@ -40,13 +40,13 @@ export interface PluginConfig {
     requireToken: boolean
     token: string | null
     tokenFile: string
+    trustForwardedOrigin: boolean
   }
   agentTool: {
     enabled: boolean
   }
   ui: {
     showRightSidebarTab: boolean
-    showSessionPanelCard: boolean
   }
 }
 
@@ -133,13 +133,13 @@ export function normalizeConfig(
       requireToken: asBool(httpIn.requireToken, false),
       token,
       tokenFile,
+      trustForwardedOrigin: asBool(httpIn.trustForwardedOrigin, false),
     },
     agentTool: {
       enabled: asBool(agentToolIn.enabled, false),
     },
     ui: {
       showRightSidebarTab: asBool(uiIn.showRightSidebarTab, true),
-      showSessionPanelCard: asBool(uiIn.showSessionPanelCard, true),
     },
   }
 }
@@ -181,6 +181,7 @@ export const CONFIG_DEFAULTS_JSON_SCHEMA = Object.freeze({
       type: 'object',
       properties: {
         requireToken: { type: 'boolean', default: false },
+        trustForwardedOrigin: { type: 'boolean', default: false },
       },
     },
     agentTool: {
@@ -193,7 +194,6 @@ export const CONFIG_DEFAULTS_JSON_SCHEMA = Object.freeze({
       type: 'object',
       properties: {
         showRightSidebarTab: { type: 'boolean', default: true },
-        showSessionPanelCard: { type: 'boolean', default: true },
       },
     },
   },

@@ -34,9 +34,18 @@ export function adoptLegacyDataDir(
   if (!io.existsSync(legacyDir)) return { dataDir, legacyDir, migrated: false, warning: null }
 
   const staging = `${dataDir}.migrating`
+  // Only copy active v1.0 artifacts (capture sidecar logs, token, runtime overrides, metadata).
+  // Skip obsolete v0.3 JSON caches (`sessions/`, `manifest.json`) because v1.0 rebuilds them into
+  // `index.sqlite` directly from `~/.dsh/sessions` + `capture/`, avoiding blocking startup copies.
+  const MIGRATABLE_ENTRIES = ['capture', 'token', 'runtime-overrides.json', '_meta.json', 'meta.json']
   try {
     io.rmSync(staging, { recursive: true, force: true })
-    io.cpSync(legacyDir, staging, { recursive: true, force: true })
+    io.mkdirSync(staging, { recursive: true })
+    for (const entry of MIGRATABLE_ENTRIES) {
+      const src = path.join(legacyDir, entry)
+      if (!io.existsSync(src)) continue
+      io.cpSync(src, path.join(staging, entry), { recursive: true, force: true })
+    }
     io.renameSync(staging, dataDir)
     return { dataDir, legacyDir, migrated: true, warning: null }
   } catch (err: any) {

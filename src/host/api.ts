@@ -20,7 +20,7 @@ import {
   buildSkills,
 } from '../core/views.ts'
 import { buildDiagnosticPrompt, type DiagnosticTemplateKind } from '../core/prompts.ts'
-import { buildMarkdownReport, buildRedactedJsonReport, buildStaticHtmlReport } from '../core/report.ts'
+import { buildMarkdownReport, buildRedactedJsonReport, buildRedactedSessionReport, buildStaticHtmlReport } from '../core/report.ts'
 import { ApiError } from './http-errors.ts'
 import { PLUGIN_ID, PLUGIN_VERSION, type PluginConfig } from './config.ts'
 import type { HostDescription } from './compat.ts'
@@ -125,6 +125,7 @@ export interface CreateApiOptions {
   webServer?: { getOrigin?: () => string } | null
   clientModules?: { rebuilt?: (id: string) => unknown } | null
   registryProvider?: () => RegistrySnapshot | null
+  isAgentToolRegistered?: () => boolean
   updateRuntimeConfig?: (patch: Record<string, any>) => PluginConfig
   logger?: { warn?: (m: string) => void } | null
 }
@@ -138,6 +139,7 @@ export function createApi(options: CreateApiOptions) {
     webServer = null,
     clientModules = null,
     registryProvider = () => null,
+    isAgentToolRegistered = () => false,
     updateRuntimeConfig,
     logger = null,
   } = options
@@ -157,7 +159,7 @@ export function createApi(options: CreateApiOptions) {
     }
   }
 
-  function resolveToken(): string {
+  function resolveToken(): string | null {
     if (config.http.token) return config.http.token
     if (cachedToken) return cachedToken
     const file = config.http.tokenFile
@@ -168,27 +170,34 @@ export function createApi(options: CreateApiOptions) {
         return existing
       }
     } catch {
-      // generate lazily
+      // generate lazily below
     }
     const generated = randomBytes(32).toString('hex')
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, `${generated}\n`, { mode: 0o600 })
     try {
-      fs.chmodSync(file, 0o600)
-    } catch {
-      // Windows chmod no-op
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, `${generated}\n`, { mode: 0o600 })
+      try {
+        fs.chmodSync(file, 0o600)
+      } catch {
+        // Windows chmod no-op
+      }
+      cachedToken = generated
+      return generated
+    } catch (err: any) {
+      logger?.warn?.(`dsh-skill-review: failed to write token file: ${err?.code ?? err?.message ?? err}`)
+      return null
     }
-    cachedToken = generated
-    return generated
   }
 
   function expectedOrigin(req: any): string | null {
     try {
       const fromServer = webServer?.getOrigin?.()
       if (typeof fromServer === 'string' && fromServer.trim()) return fromServer.trim().replace(/\/+$/, '')
-    } catch {
-      // ignore
+    } catch (err: any) {
+      logger?.warn?.(`dsh-skill-review: webServer.getOrigin failed: ${err?.message ?? err}`)
     }
+    // Fail closed by default: only trust Host / X-Forwarded-Proto when explicitly opted in.
+    if (config?.http?.trustForwardedOrigin !== true) return null
     const hostHeader = headerOf(req, 'host')
     if (!hostHeader) return null
     const proto = headerOf(req, 'x-forwarded-proto') || 'http'
@@ -209,10 +218,13 @@ export function createApi(options: CreateApiOptions) {
       throw new ApiError(403, 'forbidden', '跨站请求被拒绝')
     }
     if (config?.http?.requireToken) {
-      const expected = resolveToken()
       const auth = headerOf(req, 'authorization')
       if (!auth || !auth.startsWith('Bearer ')) {
         throw new ApiError(401, 'unauthorized', '缺少 Bearer token')
+      }
+      const expected = resolveToken()
+      if (!expected) {
+        throw new ApiError(503, 'auth_unavailable', 'token 未配置且无法生成')
       }
       const candidate = auth.slice('Bearer '.length).trim()
       if (!candidate || !sameSecret(candidate, expected)) {
@@ -253,9 +265,11 @@ export function createApi(options: CreateApiOptions) {
           autoRefresh: config?.index?.autoRefresh ?? true,
           maxSessions: config?.index?.maxSessions ?? 5000,
           requireToken: config?.http?.requireToken ?? false,
-          agentToolEnabled: config?.agentTool?.enabled ?? false,
+          trustForwardedOrigin: config?.http?.trustForwardedOrigin ?? false,
+          agentToolConfigured: config?.agentTool?.enabled ?? false,
+          agentToolRegistered: isAgentToolRegistered(),
+          agentToolEnabled: Boolean(config?.agentTool?.enabled) && isAgentToolRegistered(),
           showRightSidebarTab: config?.ui?.showRightSidebarTab ?? true,
-          showSessionPanelCard: config?.ui?.showSessionPanelCard ?? true,
         },
       }
     }],
@@ -311,6 +325,16 @@ export function createApi(options: CreateApiOptions) {
     }],
     ['GET', '/compare', async ({ query }) => {
       const { manifest, records } = requireReady()
+      for (const field of ['from', 'to', 'splitAt'] as const) {
+        const raw = query[field]
+        if (raw === undefined || raw === null || String(raw).trim() === '') continue
+        const s = String(raw).trim()
+        const num = Number(s)
+        const parsed = Number.isFinite(num) ? num : Date.parse(s)
+        if (!Number.isFinite(parsed)) {
+          throw new ApiError(400, 'bad_request', `无效的时间参数 ${field}`)
+        }
+      }
       return buildCompareView(manifest, records, query)
     }],
     ['GET', '/prompt', async ({ query }) => {
@@ -341,31 +365,28 @@ export function createApi(options: CreateApiOptions) {
     ['GET', '/config', async () => ({
       capture: { enabled: config.capture.enabled },
       index: { autoRefresh: config.index.autoRefresh, maxSessions: config.index.maxSessions },
-      http: { requireToken: config.http.requireToken },
-      agentTool: { enabled: config.agentTool.enabled },
+      http: { requireToken: config.http.requireToken, trustForwardedOrigin: config.http.trustForwardedOrigin },
+      agentTool: { enabled: config.agentTool.enabled, registered: isAgentToolRegistered() },
       ui: {
         showRightSidebarTab: config.ui.showRightSidebarTab,
-        showSessionPanelCard: config.ui.showSessionPanelCard,
       },
     })],
     ['POST', '/config', async ({ body }) => {
       const next = updateRuntimeConfig ? updateRuntimeConfig(body ?? {}) : config
       broadcastSse('config', {
         captureEnabled: next.capture.enabled,
-        agentToolEnabled: next.agentTool.enabled,
+        agentToolEnabled: Boolean(next.agentTool.enabled) && isAgentToolRegistered(),
         showRightSidebarTab: next.ui.showRightSidebarTab,
-        showSessionPanelCard: next.ui.showSessionPanelCard,
       })
       return {
         ok: true,
         config: {
           capture: { enabled: next.capture.enabled },
           index: { autoRefresh: next.index.autoRefresh, maxSessions: next.index.maxSessions },
-          http: { requireToken: next.http.requireToken },
-          agentTool: { enabled: next.agentTool.enabled },
+          http: { requireToken: next.http.requireToken, trustForwardedOrigin: next.http.trustForwardedOrigin },
+          agentTool: { enabled: next.agentTool.enabled, registered: isAgentToolRegistered() },
           ui: {
             showRightSidebarTab: next.ui.showRightSidebarTab,
-            showSessionPanelCard: next.ui.showSessionPanelCard,
           },
         },
       }
@@ -384,13 +405,19 @@ export function createApi(options: CreateApiOptions) {
       const { manifest, records } = requireReady()
       const sessionId = query.session ? String(query.session) : null
       if (sessionId) requireSession(manifest, sessionId)
-      const payload = sessionId
-        ? { kind: 'session', exportedAt: Date.now(), session: records.get(sessionId) ?? null }
-        : { kind: 'manifest', exportedAt: Date.now(), manifest }
+      const wantRaw = String(query.raw ?? '') === '1' || String(query.raw ?? '').toLowerCase() === 'true'
+      const payload = wantRaw
+        ? sessionId
+          ? { kind: 'session', exportedAt: Date.now(), redacted: false, session: records.get(sessionId) ?? null }
+          : { kind: 'manifest', exportedAt: Date.now(), redacted: false, manifest }
+        : sessionId
+          ? buildRedactedSessionReport(records.get(sessionId) ?? null)
+          : { kind: 'manifest', ...buildRedactedJsonReport(manifest) }
       if (res && typeof res.setHeader === 'function') {
+        res.setHeader('x-dsh-skill-review-redacted', wantRaw ? 'false' : 'true')
         res.setHeader(
           'content-disposition',
-          `attachment; filename="dsh-skill-review-${sessionId ? 'session' : 'manifest'}.json"`,
+          `attachment; filename="dsh-skill-review-${sessionId ? 'session' : 'manifest'}${wantRaw ? '-raw' : ''}.json"`,
         )
       }
       return payload
@@ -465,7 +492,7 @@ export function createApi(options: CreateApiOptions) {
       }
       const message = String(err?.message ?? err)
       logger?.warn?.(`dsh-skill-review: api failed: ${message}`)
-      return sendJson(res, 500, { error: { code: 'internal', message } })
+      return sendJson(res, 500, { error: { code: 'internal', message: '服务内部错误' } })
     }
   }
 

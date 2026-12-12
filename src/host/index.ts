@@ -202,16 +202,12 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     if (patch?.ui && typeof patch.ui.showRightSidebarTab === 'boolean') {
       config.ui.showRightSidebarTab = patch.ui.showRightSidebarTab
     }
-    if (patch?.ui && typeof patch.ui.showSessionPanelCard === 'boolean') {
-      config.ui.showSessionPanelCard = patch.ui.showSessionPanelCard
-    }
     saveRuntimeOverrides(config.dataDir, {
       capture: { enabled: config.capture.enabled },
       index: { autoRefresh: config.index.autoRefresh },
       agentTool: { enabled: config.agentTool.enabled },
       ui: {
         showRightSidebarTab: config.ui.showRightSidebarTab,
-        showSessionPanelCard: config.ui.showSessionPanelCard,
       },
     })
     return config
@@ -225,6 +221,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     webServer: ctx?.webServer,
     clientModules,
     registryProvider: () => registry.latest,
+    isAgentToolRegistered: () => disposeAgentTool !== null,
     updateRuntimeConfig,
     logger,
   })

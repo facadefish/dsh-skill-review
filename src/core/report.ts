@@ -1,25 +1,66 @@
-import type { RatioValue, TelemetryManifest } from '../schema/telemetry.ts'
+import type { RatioValue, SessionFactRecord, TelemetryManifest } from '../schema/telemetry.ts'
 
 function fmtRate(r: RatioValue | null): string {
   if (!r) return 'N/A'
   return `${r.numerator}/${r.denominator} (${Math.round(r.value * 100)}%)`
 }
 
-/** Redact local home/drive paths and raw session IDs before sharing externally. */
+const REDACTION_RULES: ReadonlyArray<[RegExp, string]> = [
+  [/[A-Za-z]:\\Users\\[^\\\s"'`,;)}\]]+(?:\\[^\s"'`,;)}\]]*)?/g, '<HOME_PATH>'],
+  [/[A-Za-z]:\\[^\s"'`,;)}\]]+/g, '<DRIVE_PATH>'],
+  [/\/Users\/[^/\s"'`,;)}\]]+(?:\/[^\s"'`,;)}\]]*)?/g, '<HOME_PATH>'],
+  [/\/home\/[^/\s"'`,;)}\]]+(?:\/[^\s"'`,;)}\]]*)?/g, '<HOME_PATH>'],
+  [/\/(?:opt|var|srv|mnt|Volumes|private)\/[^\s"'`,;)}\]]+/g, '<ABS_PATH>'],
+  [/\bsession-[0-9a-f]{8,}\b/gi, '<SESSION_ID>'],
+  [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '<SESSION_ID>'],
+]
+
+/** Redact local home/drive/absolute paths and raw session IDs before sharing externally. */
 export function redactText(text: string): string {
-  return text
-    .replace(/[A-Za-z]:\\Users\\[^\\\s"'`]+/g, '<HOME>')
-    .replace(/\/Users\/[^/\s"'`]+/g, '<HOME>')
-    .replace(/\/home\/[^/\s"'`]+/g, '<HOME>')
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '<SESSION_ID>')
+  let out = String(text)
+  for (const [pattern, replacement] of REDACTION_RULES) {
+    out = out.replace(pattern, replacement)
+  }
+  return out
+}
+
+function containsSensitivePattern(text: string): boolean {
+  for (const [pattern] of REDACTION_RULES) {
+    pattern.lastIndex = 0
+    if (pattern.test(text)) return true
+  }
+  return false
+}
+
+/** Recursively redact every string leaf inside a JSON-compatible structure. */
+export function redactDeep<T>(input: T): { value: T; replacements: number; clean: boolean } {
+  let replacements = 0
+  let clean = true
+  const walk = (node: unknown): unknown => {
+    if (typeof node === 'string') {
+      const next = redactText(node)
+      if (next !== node) replacements += 1
+      if (containsSensitivePattern(next)) clean = false
+      return next
+    }
+    if (Array.isArray(node)) return node.map(walk)
+    if (node && typeof node === 'object') {
+      const out: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(node)) {
+        out[k] = walk(v)
+      }
+      return out
+    }
+    return node
+  }
+  return { value: walk(input) as T, replacements, clean }
 }
 
 export function buildRedactedJsonReport(manifest: TelemetryManifest) {
-  return {
+  const rawBody = {
     specVersion: manifest.specVersion ?? '1.0.0',
     schemaVersion: manifest.schemaVersion,
     exportedAt: Date.now(),
-    redacted: true,
     totals: manifest.totals,
     skills: manifest.skills.map(s => ({
       name: s.name,
@@ -42,6 +83,48 @@ export function buildRedactedJsonReport(manifest: TelemetryManifest) {
     untriggered: manifest.skills
       .filter(s => s.exposures > 0 && s.sessions === 0)
       .map(s => ({ name: s.name, exposures: s.exposures, source: s.source })),
+  }
+  const { value, replacements, clean } = redactDeep(rawBody)
+  return {
+    ...value,
+    redacted: clean,
+    redactionsApplied: replacements,
+  }
+}
+
+export function buildRedactedSessionReport(record: SessionFactRecord | null) {
+  if (!record) return { kind: 'session', exportedAt: Date.now(), redacted: true, redactionsApplied: 0, session: null }
+  const stripped = {
+    id: '<SESSION_ID>',
+    createdAt: record.session?.createdAt ?? null,
+    updatedAt: record.session?.updatedAt ?? null,
+    title: '<REDACTED_TITLE>',
+    project: '<REDACTED_PROJECT>',
+    cwd: '<REDACTED_PATH>',
+    counts: record.counts,
+    skills: [...new Set((record.instances ?? []).map(inst => inst.skill).filter(Boolean))],
+    instances: (record.instances ?? []).map(inst => ({
+      ...inst,
+      trigger: {
+        ...inst.trigger,
+        args: inst.trigger?.args ? '<REDACTED_ARGS>' : inst.trigger?.args ?? null,
+      },
+      moment: inst.moment
+        ? {
+            ...inst.moment,
+            userText: inst.moment.userText ? '<REDACTED_USER_TEXT>' : '',
+            assistantText: inst.moment.assistantText ? '<REDACTED_ASSISTANT_TEXT>' : '',
+          }
+        : undefined,
+    })),
+  }
+  const { value, replacements, clean } = redactDeep(stripped)
+  return {
+    kind: 'session',
+    exportedAt: Date.now(),
+    redacted: clean,
+    redactionsApplied: replacements,
+    session: value,
   }
 }
 
