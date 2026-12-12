@@ -57,7 +57,7 @@ v0.2.0 起包名、插件 id、API 前缀与数据目录全部改为 `dsh-skill-
 
 ## 5. 版本支持与运行期能力探测
 
-v1.0.0 仅维护单条兼容线：`engines.dsh = ">=0.2.2-rc.1 <0.3.0"`（覆盖 DSH `0.2.2` 与 `0.2.3`，已停止兼容 `0.2.1`）。安装支持 `npm`、`GitHub Release` 预构建 `.tgz`、`dshmarket` 以及本机 `link:`。
+v1.0.0 仅维护单条兼容线：`engines.dsh = ">=0.2.2-rc.1 <0.3.0"`（覆盖 DSH `0.2.2` 与 `0.2.3`，已停止兼容 `0.2.1`）。安装支持 `GitHub Release` 预构建 `.tgz`、`dshmarket` 以及本机 `link:`。
 
 运行期能力上报由 `src/host/compat.ts` 实现：从 `clientModules.graph().release.version` 读宿主版本；读不到时 `line` 为 `null`、`lineSource` 为 `unknown`，**不按能力猜版本线**。`/api/dsh-skill-review/status` 的 `host` 字段与 `config.agentToolRegistered` 均如实反映运行期状态。
 

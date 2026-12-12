@@ -54,7 +54,7 @@ dsh-skill-review prompt --kind untriggered --locale en
 npm install
 npm run typecheck
 npm run build
-npm run test:ci      # typecheck + build + 136 tests + pack:check
+npm run test:ci      # typecheck + build + 145 tests + pack:check
 npm run benchmark    # read-only benchmark on local ~/.dsh/sessions
 ```
 

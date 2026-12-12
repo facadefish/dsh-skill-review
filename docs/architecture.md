@@ -37,7 +37,7 @@ DSH 会话日志 (session.v4/v5.jsonl.zstd，只读)
 | 帧解码 | `buf.indexOf(magic)` 切段 + 主线程同步解压 | RFC 8878 帧头/块头结构扫描 + 单上下文流式解压 + Worker 池 | 消除载荷撞魔数误切，支持尾帧恢复；835 份真日志冷索引约 **4.4s** |
 | 索引存储 | 全量常驻 RAM + 单文件 `manifest.json` + 400 会话硬顶 | Node 24 原生 `node:sqlite`（WAL + FTS5 + `application_id`/`user_version`） | 零原生依赖，取消 400 上限，重启即就绪，`/overview` P50 **~1.3ms** |
 | 前端工程 | 2,038 行手写 `React.createElement` + 内联 CSS | TypeScript + TSX + `esbuild` 预构建 + `@deepseek-ai/dsh-client-ui-primitives` + `--dsw-*` | 三大宿主原生表面、自动适配浅/深/皮肤、`⌘K`、虚拟滚动、全翻译时间线 |
-| 开放生态 | `private: true` 私有单页面 | 公开 npm + GitHub Release 预构建 `.tgz` + `dshmarket` + `./core` `./schema` + CLI + Cordis Service | 可被插件、Agent（可选）与 CI 共同消费，预留跨 Harness 适配器边界 |
+| 开放生态 | `private: true` 私有单页面 | GitHub Release 预构建 `.tgz` + `dshmarket` + `./core` `./schema` + CLI + Cordis Service | 可被插件、Agent（可选）与 CI 共同消费，预留跨 Harness 适配器边界 |
 
 ## 3. 不可破的不变量
 

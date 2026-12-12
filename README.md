@@ -89,7 +89,7 @@ dsh-skill-review prompt --kind untriggered --locale zh
 npm install
 npm run typecheck    # TypeScript 严格检查
 npm run build        # esbuild 构建 lib/* + .d.ts
-npm run test:ci      # 完整门禁：typecheck + build + 136 用例 + pack:check
+npm run test:ci      # 完整门禁：typecheck + build + 145 用例 + pack:check
 npm run benchmark    # 在本机真实 ~/.dsh/sessions 上运行性能基准（只读）
 ```
 
