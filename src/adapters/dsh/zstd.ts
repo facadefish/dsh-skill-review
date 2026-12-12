@@ -14,6 +14,7 @@
  * @module adapters/dsh/zstd
  */
 import zlib from 'node:zlib'
+import { StringDecoder } from 'node:string_decoder'
 import { promisify } from 'node:util'
 
 const zstdDecompressAsync = promisify(zlib.zstdDecompress)
@@ -222,4 +223,94 @@ export async function decodeZstdFramesAsync(buf: Buffer): Promise<DecodedZstdRes
     failedFrames,
     tornRecovered,
   }
+}
+
+function streamDecompressLines(input: Buffer, onLine: (line: string) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const dec = zlib.createZstdDecompress({ chunkSize: 256 * 1024 })
+    const utf8 = new StringDecoder('utf8')
+    let carry = ''
+    dec.on('data', (chunk: Buffer) => {
+      const piece = carry + utf8.write(chunk)
+      let start = 0
+      for (let i = 0; i < piece.length; i += 1) {
+        if (piece.charCodeAt(i) === 10) {
+          if (i > start) onLine(piece.slice(start, i))
+          start = i + 1
+        }
+      }
+      carry = piece.slice(start)
+    })
+    dec.on('error', reject)
+    dec.on('end', () => {
+      const tail = carry + utf8.end()
+      if (tail.length > 0) onLine(tail)
+      resolve()
+    })
+    dec.end(input)
+  })
+}
+
+/**
+ * Memory-bounded streaming multi-frame zstd line decoder.
+ * Emits lines incrementally without allocating a single 100MB+ decompressed string.
+ */
+export async function streamZstdLinesAsync(
+  buf: Buffer,
+  onLine: (line: string) => void,
+): Promise<{ frames: number; failedFrames: number; tornRecovered: boolean }> {
+  if (buf.length === 0) return { frames: 0, failedFrames: 0, tornRecovered: false }
+
+  const scan = scanZstdFrames(buf)
+  let failedFrames = 0
+  let tornRecovered = false
+
+  if (scan.frames.length > 0) {
+    const completeEnd = scan.frames[scan.frames.length - 1].end
+    try {
+      await streamDecompressLines(buf.subarray(0, completeEnd), onLine)
+    } catch {
+      // Corrupt frame inside concatenated stream: salvage frame by frame
+      for (const frame of scan.frames) {
+        try {
+          const plain = await zstdDecompressAsync(buf.subarray(frame.start, frame.end))
+          const text = plain.toString('utf8')
+          let start = 0
+          for (let i = 0; i <= text.length; i += 1) {
+            if (i === text.length || text.charCodeAt(i) === 10) {
+              if (i > start) onLine(text.slice(start, i))
+              start = i + 1
+            }
+          }
+        } catch {
+          failedFrames += 1
+        }
+      }
+    }
+  }
+
+  if (scan.tornStart !== undefined) {
+    try {
+      const recovered = await zstdDecompressAsync(buf.subarray(scan.tornStart), {
+        finishFlush: zlib.constants.ZSTD_e_flush,
+      })
+      if (recovered && recovered.length > 0) {
+        const text = recovered.toString('utf8')
+        let start = 0
+        for (let i = 0; i <= text.length; i += 1) {
+          if (i === text.length || text.charCodeAt(i) === 10) {
+            if (i > start) onLine(text.slice(start, i))
+            start = i + 1
+          }
+        }
+        tornRecovered = true
+      } else {
+        failedFrames += 1
+      }
+    } catch {
+      failedFrames += 1
+    }
+  }
+
+  return { frames: scan.frames.length, failedFrames, tornRecovered }
 }

@@ -1,5 +1,5 @@
-import type { RatioValue, SessionFactRecord, SkillAggregateRow } from '../schema/telemetry.ts'
-import { diffCatalogEntries, type CatalogEntryDiff } from './catalog.ts'
+import type { CatalogEntry, CatalogSnapshot, RatioValue, SessionFactRecord, SkillAggregateRow } from '../schema/telemetry.ts'
+import { diffCatalogEntries, effectiveCatalogEntries, type CatalogEntryDiff } from './catalog.ts'
 import { skillAggregates } from './metrics.ts'
 import { ratio } from './summarize.ts'
 
@@ -72,7 +72,9 @@ function summarizeWindow(label: string, records: readonly SessionFactRecord[], f
     failures += record.counts?.failures ?? 0
     duplicates += record.counts?.duplicates ?? 0
     catalogChars += record.counts?.catalogChars ?? 0
-    for (const instance of record.instances ?? []) injectedChars += instance.load?.chars ?? 0
+    for (const instance of record.instances ?? []) {
+      if (instance.trigger?.kind !== 'user') injectedChars += instance.load?.chars ?? 0
+    }
   }
 
   return {
@@ -91,15 +93,39 @@ function summarizeWindow(label: string, records: readonly SessionFactRecord[], f
   }
 }
 
-function latestCatalogOf(records: readonly SessionFactRecord[]) {
-  let latest: { time: number; entries: readonly { name: string; description: string }[] } | null = null
+/**
+ * Replay all catalog snapshots in chronological order across a window (`update: true` replaces,
+ * `update: false` merges onto the active catalog, optionally seeded from a prior window).
+ */
+function effectiveCatalogOfWindow(
+  records: readonly SessionFactRecord[],
+  seed?: ReadonlyMap<string, CatalogEntry> | null,
+): { entries: CatalogEntry[]; map: Map<string, CatalogEntry> } | null {
+  const ordered: Array<{ time: number; seq: number; catalog: CatalogSnapshot }> = []
   for (const record of records) {
+    const fallbackTime = record.session?.updatedAt ?? record.session?.createdAt ?? 0
     for (const catalog of record.catalogs ?? []) {
-      const t = catalog.time ?? record.session?.updatedAt ?? 0
-      if (!latest || t >= latest.time) latest = { time: t, entries: catalog.entries ?? [] }
+      ordered.push({
+        time: catalog.time ?? fallbackTime,
+        seq: catalog.seq ?? 0,
+        catalog,
+      })
     }
   }
-  return latest?.entries ?? null
+  if (ordered.length === 0) return null
+  ordered.sort((a, b) => a.time - b.time || a.seq - b.seq)
+  const map = seed ? new Map<string, CatalogEntry>(seed) : new Map<string, CatalogEntry>()
+  let active = Boolean(seed)
+  for (const item of ordered) {
+    if (!active || item.catalog.update === true) {
+      map.clear()
+      active = true
+    }
+    for (const entry of item.catalog.entries ?? []) {
+      map.set(entry.name, entry)
+    }
+  }
+  return { entries: [...map.values()], map }
 }
 
 /**
@@ -167,9 +193,9 @@ export function compareSessionWindows(
       a.name.localeCompare(b.name),
   )
 
-  const beforeCatalog = latestCatalogOf(beforeRecords)
-  const afterCatalog = latestCatalogOf(afterRecords)
-  const catalogDiff = beforeCatalog && afterCatalog ? diffCatalogEntries(beforeCatalog, afterCatalog) : null
+  const beforeCatalog = effectiveCatalogOfWindow(beforeRecords)
+  const afterCatalog = effectiveCatalogOfWindow(afterRecords, beforeCatalog?.map ?? null)
+  const catalogDiff = beforeCatalog && afterCatalog ? diffCatalogEntries(beforeCatalog.entries, afterCatalog.entries) : null
 
   return {
     before: beforeSummary,
@@ -212,27 +238,24 @@ export function skillRevisionHistory(records: readonly SessionFactRecord[], skil
 
   for (const record of records) {
     const sid = record.session.id
-    let latestDesc: string | null = null
-    let latestHash = ''
-    for (const catalog of record.catalogs ?? []) {
+    const catalogs = record.catalogs ?? []
+    for (const catalog of catalogs) {
       const entry = catalog.entries?.find(e => e.name === skillName)
       if (!entry) continue
-      latestDesc = entry.description ?? ''
-      latestHash = catalog.hash
-      const key = latestDesc
+      const desc = entry.description ?? ''
       const time = catalog.time ?? record.session.createdAt ?? null
-      let item = byDesc.get(key)
+      let item = byDesc.get(desc)
       if (!item) {
         item = {
-          hash: latestHash,
+          hash: catalog.hash,
           firstSeenAt: time,
           lastSeenAt: time,
-          description: latestDesc,
+          description: desc,
           sessionIds: new Set(),
           loads: 0,
           failures: 0,
         }
-        byDesc.set(key, item)
+        byDesc.set(desc, item)
       }
       item.sessionIds.add(sid)
       if (time != null) {
@@ -240,15 +263,15 @@ export function skillRevisionHistory(records: readonly SessionFactRecord[], skil
         if (item.lastSeenAt == null || time > item.lastSeenAt) item.lastSeenAt = time
       }
     }
-    if (latestDesc !== null) {
-      const item = byDesc.get(latestDesc)
-      if (item) {
-        for (const inst of record.instances ?? []) {
-          if (inst.skill !== skillName) continue
-          if (inst.trigger.kind !== 'user') item.loads += 1
-          if (inst.load.ok === false) item.failures += 1
-        }
-      }
+    for (const inst of record.instances ?? []) {
+      if (inst.skill !== skillName) continue
+      const active = effectiveCatalogEntries(catalogs, { upToSeq: (inst.trigger?.seq ?? 0) - 1 })
+      const activeEntry = active?.map.get(skillName)
+      if (!activeEntry) continue
+      const item = byDesc.get(activeEntry.description ?? '')
+      if (!item) continue
+      if (inst.trigger.kind !== 'user') item.loads += 1
+      if (inst.load.ok === false) item.failures += 1
     }
   }
 

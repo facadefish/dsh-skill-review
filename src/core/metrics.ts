@@ -143,13 +143,16 @@ export function skillAggregates(
       row.triggeredSessions.add(sid)
       if (instance.catalog?.status === 'in-catalog') row.inCatalogTriggeredSessions.add(sid)
       if (instance.catalog?.status === 'outside-catalog') row.outsideCatalogLoads += 1
-      if (instance.trigger?.kind === 'user') row.userLoads += 1
-      else row.loads += 1
+      if (instance.trigger?.kind === 'user') {
+        row.userLoads += 1
+      } else {
+        row.loads += 1
+        if (typeof instance.load?.chars === 'number') row.chars.push(instance.load.chars)
+        if (typeof instance.load?.tokensEst === 'number') row.tokens.push(instance.load.tokensEst)
+      }
       if (typeof instance.load?.ok === 'boolean') row.completed += 1
       if (instance.load?.ok === false) row.failures += 1
       if (instance.repeat === true) row.duplicates += 1
-      if (typeof instance.load?.chars === 'number') row.chars.push(instance.load.chars)
-      if (typeof instance.load?.tokensEst === 'number') row.tokens.push(instance.load.tokensEst)
       if (!row.description) {
         const hit = (record.catalogs ?? []).find(catalog => (catalog.entries ?? []).some(entry => entry.name === name))
         const entry = hit?.entries?.find(e => e.name === name)
@@ -224,7 +227,12 @@ export function buildManifest(
     completed: sessions.reduce((sum, row) => sum + row.completed, 0),
     chars: sessions.reduce((sum, row) => sum + (row.catalogChars ?? 0), 0),
     injectedChars: records.reduce(
-      (sum, record) => sum + (record?.instances ?? []).reduce((inner, instance) => inner + (instance?.load?.chars ?? 0), 0),
+      (sum, record) =>
+        sum +
+        (record?.instances ?? []).reduce(
+          (inner, instance) => inner + (instance?.trigger?.kind === 'user' ? 0 : (instance?.load?.chars ?? 0)),
+          0,
+        ),
       0,
     ),
   }

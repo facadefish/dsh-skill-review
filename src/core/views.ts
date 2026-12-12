@@ -6,6 +6,7 @@ import type {
   TelemetryManifest,
 } from '../schema/telemetry.ts'
 import { ApiError } from '../host/http-errors.ts'
+import { effectiveCatalogEntries } from './catalog.ts'
 import { compareSessionWindows, skillRevisionHistory } from './diff.ts'
 import { association, coverageEvidence, fact, inference, missing } from './evidence.ts'
 import { skillAggregates } from './metrics.ts'
@@ -327,9 +328,11 @@ export function buildSkillProfile(
   for (const record of records) {
     const summary = summaryById.get(record?.session?.id)
     if (!summary) continue
-    const inCatalog = (record?.catalogs ?? []).some(catalog => (catalog.entries ?? []).some(entry => entry.name === name))
+    const effective = effectiveCatalogEntries(record?.catalogs)
+    const inCatalog = Boolean(effective?.map.has(name))
+    const wasExposed = inCatalog || (record?.catalogs ?? []).some(catalog => (catalog.entries ?? []).some(entry => entry.name === name))
     const hits = (record?.instances ?? []).filter(instance => instance.skill === name)
-    if (!inCatalog && hits.length === 0) continue
+    if (!wasExposed && hits.length === 0) continue
     sessions.push({ ...summary, inCatalog, loaded: hits.length > 0, skillLoads: hits.length })
     for (const instance of hits) {
       if (instance.load?.ok === false) {
@@ -474,24 +477,37 @@ export function buildInstanceView(
   const instCov = coverageForInstance(coverage, instance)
   const cwd = record.session?.cwd ?? ''
 
+  const isCaptureOnly = (instance as { tier?: string }).tier === 'capture'
+  const logFileName = 'session.v4.jsonl.zstd'
+  const triggerEvidence = isCaptureOnly ? fact('capture') : fact('log')
+  const loadEvidence = instance.load?.tier === 'capture' ? fact('capture') : fact('log')
+
   const sourceOf = instance.load?.source ?? (instance.load?.path ? deriveSource(instance.load.path, cwd) : null)
   const providerOf = instance.load?.provider ?? null
   const sourceEvidence = instance.load?.source
-    ? fact('capture')
+    ? fact(instance.load?.tier === 'capture' ? 'capture' : 'log')
     : sourceOf ? inference('path') : missing('unavailable')
 
   const files = instance.impact?.files ?? []
-  const filesEvidence = files.length > 0 ? association('capture') : coverageEvidence(instCov)
+  const winFrom = instance.impact?.window?.fromSeq ?? instance.trigger?.seq ?? 0
+  const winTo = instance.impact?.window?.toSeq ?? null
+  const workspaceInWindow = (record.workspace ?? []).filter(
+    ws => ws.seq > winFrom && (winTo === null || ws.seq <= winTo),
+  )
+  const filesFromCapture = workspaceInWindow.length > 0 && workspaceInWindow.every(ws => (ws as { source?: string }).source === 'capture')
+  const filesEvidence = files.length > 0
+    ? association(filesFromCapture ? 'capture' : 'log')
+    : coverageEvidence(instCov)
   const filesValue = files.length > 0
     ? files.join('、')
     : instCov === 'captured' ? '本次窗口内没有记录到文件改动' : instCov === 'not-captured' ? NOT_CAPTURED : UNAVAILABLE
 
   const planMode = instance.moment?.planMode
   const planValue = planMode == null ? (captured ? UNOBSERVABLE : NOT_CAPTURED) : planMode ? '开' : '关'
-  const planEvidence = planMode == null ? (captured ? missing('unobservable') : missing('not-captured')) : fact('log')
+  const planEvidence = planMode == null ? (captured ? missing('unobservable') : missing('not-captured')) : triggerEvidence
 
-  const loadEvidence = instance.load?.tier === 'capture' ? fact('capture') : fact('log')
-  const callFile = captured ? `capture/${sessionId}.jsonl` : 'session.v4.jsonl.zstd'
+  const callFile = isCaptureOnly ? `capture/${sessionId}.jsonl` : logFileName
+  const resultFile = isCaptureOnly ? `capture/${sessionId}.jsonl` : logFileName
 
   return {
     session: { id: sessionId, title: summary?.title ?? record.session?.title ?? null, project: summary?.project ?? null },
@@ -505,12 +521,12 @@ export function buildInstanceView(
       {
         key: 'trigger',
         title: '触发',
-        evidence: fact('log'),
+        evidence: triggerEvidence,
         rows: [
-          { key: '技能', value: instance.skill, evidence: fact('log') },
-          { key: '调用方式', value: instance.trigger?.kind === 'user' ? '用户显式调用（/name）' : '模型工具调用', evidence: fact('log') },
-          { key: '调用事件', value: `#${num(instance.trigger?.seq)}`, evidence: fact('log') },
-          { key: '参数', value: instance.trigger?.args ?? UNAVAILABLE, evidence: instance.trigger?.args ? fact('log') : missing('unavailable') },
+          { key: '技能', value: instance.skill, evidence: triggerEvidence },
+          { key: '调用方式', value: instance.trigger?.kind === 'user' ? '用户显式调用（/name）' : '模型工具调用', evidence: triggerEvidence },
+          { key: '调用事件', value: `#${num(instance.trigger?.seq)}`, evidence: triggerEvidence },
+          { key: '参数', value: instance.trigger?.args ?? UNAVAILABLE, evidence: instance.trigger?.args ? triggerEvidence : missing('unavailable') },
           { key: '调用时目录', value: catalogValue(instance.catalog), evidence: catalogEvidence(instance.catalog) },
         ],
       },
@@ -519,25 +535,25 @@ export function buildInstanceView(
         title: '加载',
         evidence: loadEvidence,
         rows: [
-          { key: '结果事件', value: instance.load?.resultSeq == null ? '未完成（没有结果事件）' : `#${instance.load.resultSeq}`, evidence: fact('log') },
-          { key: '状态', value: instance.load?.ok == null ? '未完成' : instance.load.ok ? '成功' : '失败', evidence: fact('log') },
-          { key: '注入字符', value: instance.load?.chars == null ? UNAVAILABLE : String(instance.load.chars), evidence: instance.load?.chars == null ? missing('unavailable') : fact('log') },
+          { key: '结果事件', value: instance.load?.resultSeq == null ? '未完成（没有结果事件）' : `#${instance.load.resultSeq}`, evidence: loadEvidence },
+          { key: '状态', value: instance.load?.ok == null ? '未完成' : instance.load.ok ? '成功' : '失败', evidence: loadEvidence },
+          { key: '注入字符', value: instance.load?.chars == null ? UNAVAILABLE : String(instance.load.chars), evidence: instance.load?.chars == null ? missing('unavailable') : loadEvidence },
           { key: '耗时', value: instance.load?.ms == null ? UNAVAILABLE : `${instance.load.ms} 毫秒`, evidence: instance.load?.ms == null ? missing('unavailable') : loadEvidence },
-          { key: '内容哈希', value: instance.load?.contentHash ?? UNAVAILABLE, evidence: instance.load?.contentHash ? fact('log') : missing('unavailable') },
+          { key: '内容哈希', value: instance.load?.contentHash ?? UNAVAILABLE, evidence: instance.load?.contentHash ? loadEvidence : missing('unavailable') },
           { key: '来源', value: sourceOf ? `${sourceOf}${providerOf ? ` / ${providerOf}` : ''}` : UNAVAILABLE, evidence: sourceEvidence },
-          { key: '路径', value: instance.load?.path ?? UNAVAILABLE, evidence: instance.load?.path ? fact('log') : missing('unavailable') },
+          { key: '路径', value: instance.load?.path ?? UNAVAILABLE, evidence: instance.load?.path ? loadEvidence : missing('unavailable') },
         ],
       },
       {
         key: 'moment',
         title: '当时',
-        evidence: fact('log'),
+        evidence: triggerEvidence,
         rows: [
-          { key: '轮次', value: instance.moment?.turn == null ? UNAVAILABLE : `第 ${instance.moment.turn} 轮`, evidence: fact('log') },
+          { key: '轮次', value: instance.moment?.turn == null ? UNAVAILABLE : `第 ${instance.moment.turn} 轮`, evidence: triggerEvidence },
           { key: '计划模式', value: planValue, evidence: planEvidence },
-          { key: '待办', value: (instance.moment?.todos ?? []).map(todo => `${todo.content}（${todo.status}）`).join('；') || '无', evidence: fact('log') },
-          { key: '前一条用户消息', value: instance.moment?.userText || UNAVAILABLE, evidence: instance.moment?.userText ? fact('log') : missing('unavailable') },
-          { key: '前一条助手文本', value: instance.moment?.assistantText || UNAVAILABLE, evidence: instance.moment?.assistantText ? fact('log') : missing('unavailable') },
+          { key: '待办', value: (instance.moment?.todos ?? []).map(todo => `${todo.content}（${todo.status}）`).join('；') || '无', evidence: triggerEvidence },
+          { key: '前一条用户消息', value: instance.moment?.userText || UNAVAILABLE, evidence: instance.moment?.userText ? triggerEvidence : missing('unavailable') },
+          { key: '前一条助手文本', value: instance.moment?.assistantText || UNAVAILABLE, evidence: instance.moment?.assistantText ? triggerEvidence : missing('unavailable') },
         ],
       },
       {
@@ -562,12 +578,12 @@ export function buildInstanceView(
       {
         key: 'evidence',
         title: '证据链',
-        evidence: fact('log'),
+        evidence: triggerEvidence,
         rows: [
-          { key: '调用事件', value: `${callFile}#seq=${num(instance.trigger?.seq)}`, evidence: fact('log') },
-          { key: '结果事件', value: `session.v4.jsonl.zstd#seq=${num(instance.load?.resultSeq)}`, evidence: fact('log') },
-          { key: '窗口', value: `${num(instance.impact?.window?.fromSeq)} → ${num(instance.impact?.window?.toSeq)}`, evidence: fact('log') },
-          { key: '备注', value: (instance.notes ?? []).join('；') || '无', evidence: fact('log') },
+          { key: '调用事件', value: `${callFile}#seq=${num(instance.trigger?.seq)}`, evidence: triggerEvidence },
+          { key: '结果事件', value: `${resultFile}#seq=${num(instance.load?.resultSeq)}`, evidence: loadEvidence },
+          { key: '窗口', value: `${num(instance.impact?.window?.fromSeq)} → ${num(instance.impact?.window?.toSeq)}`, evidence: triggerEvidence },
+          { key: '备注', value: (instance.notes ?? []).join('；') || '无', evidence: triggerEvidence },
         ],
       },
     ],

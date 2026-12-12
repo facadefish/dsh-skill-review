@@ -67,7 +67,14 @@ export function buildInstances(input: BuildInstancesInput): SkillInstance[] {
   const {
     loads, results, invocations, plans, todoWrites, assistant, users, workspace, turns, compactions, toolCalls, catalogs = [],
   } = input
-  const instances: any[] = []
+  type MutableInstance = Omit<
+    { -readonly [K in keyof SkillInstance]: SkillInstance[K] },
+    'notes' | 'impact'
+  > & {
+    notes: string[]
+    impact: { -readonly [K in keyof SkillInstance['impact']]: SkillInstance['impact'][K] }
+  }
+  const instances: MutableInstance[] = []
   const resultByCall = new Map<string, Record<string, any>>()
   for (const result of results) {
     if (result.callId && !resultByCall.has(String(result.callId))) {
@@ -89,7 +96,7 @@ export function buildInstances(input: BuildInstancesInput): SkillInstance[] {
   }
   const turnEndOf = (turn: number | null): number | null => (turn === null ? null : (turns.get(turn)?.endSeq ?? null))
 
-  const make = (trigger: Record<string, any>, result: Record<string, any> | null): any => {
+  const make = (trigger: Record<string, any>, result: Record<string, any> | null): MutableInstance => {
     const startSeq = result?.seq ?? trigger.seq
     const turn: number | null = trigger.turn ?? null
     const endSeq = turnEndOf(turn)

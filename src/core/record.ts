@@ -215,6 +215,7 @@ export function mergeCapture(record: any, captureRows: readonly Record<string, a
     if (knownCalls.has(callId)) continue
     const result = resultByCall.get(callId) ?? null
     const skillName = inferKind(null, load)
+    const ok = result ? result.ok !== false : null
     instances.push({
       id: `i-${load.seq}`,
       skill: skillName,
@@ -233,7 +234,7 @@ export function mergeCapture(record: any, captureRows: readonly Record<string, a
       load: {
         seq: load.seq,
         resultSeq: result?.seq ?? null,
-        ok: result ? result.ok !== false : null,
+        ok,
         error: result?.error ?? null,
         ms: result?.ms ?? null,
         chars: result?.chars ?? null,
@@ -266,7 +267,7 @@ export function mergeCapture(record: any, captureRows: readonly Record<string, a
         carryOver: [],
         compactedAt: null,
       },
-      activity: 'pending',
+      activity: ok === null ? 'pending' : ok === false ? 'failed' : 'no-activity',
       notes: ['仅采集记录（日志里没有这次调用）'],
       tier: 'capture',
     })
@@ -328,7 +329,7 @@ export function mergeCapture(record: any, captureRows: readonly Record<string, a
         carryOver: [],
         compactedAt: null,
       },
-      activity: 'pending',
+      activity: 'no-activity',
       notes: ['仅采集记录（日志里没有这次调用）'],
       tier: 'capture',
     })

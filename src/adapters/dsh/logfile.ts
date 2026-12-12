@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import type { CanonicalLogRead, HarnessLogDescriptor } from '../../schema/telemetry.ts'
-import { decodeZstdFrames, decodeZstdFramesAsync } from './zstd.ts'
+import { decodeZstdFrames, streamZstdLinesAsync } from './zstd.ts'
 
 export const LOG_BASENAME = 'session.v4.jsonl.zstd'
 const LOG_PATTERN = /^session\.v(\d+)\.jsonl(\.zstd)?$/
@@ -105,8 +105,32 @@ export async function readSessionLogAsync(file: string): Promise<CanonicalLogRea
     return splitHeaderAndEvents(file, buf.toString('utf8'), { frames: 1, failedFrames: 0, tornRecovered: false })
   }
   try {
-    const decoded = await decodeZstdFramesAsync(buf)
-    return splitHeaderAndEvents(file, decoded.text, decoded)
+    let header: Record<string, unknown> | null = null
+    const events: Array<Record<string, unknown>> = []
+    let badLines = 0
+    const meta = await streamZstdLinesAsync(buf, rawLine => {
+      if (rawLine.trim().length === 0) return
+      try {
+        const parsed = JSON.parse(rawLine)
+        if (parsed && parsed.type === 'session' && header === null) {
+          header = parsed
+        } else {
+          events.push(parsed)
+        }
+      } catch {
+        badLines += 1
+      }
+    })
+    if (!header) header = { id: path.basename(path.dirname(file)), version: null }
+    return {
+      header,
+      events,
+      badLines,
+      frames: meta.frames,
+      failedFrames: meta.failedFrames,
+      tornRecovered: meta.tornRecovered,
+      error: null,
+    }
   } catch (err: any) {
     return { ...blank, error: `zstd: ${err?.message ?? err}` }
   }

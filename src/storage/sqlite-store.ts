@@ -191,9 +191,10 @@ export class SkillReviewStore {
     }
   }
 
-  getMany(ids: readonly string[]): SessionFactRecord[] {
-    if (this.closed || ids.length === 0) return []
+  getManyDetailed(ids: readonly string[]): { records: SessionFactRecord[]; corruptedIds: string[] } {
+    if (this.closed || ids.length === 0) return { records: [], corruptedIds: [] }
     const result = new Map<string, SessionFactRecord>()
+    const corruptedIds: string[] = []
     const missingIds: string[] = []
 
     for (const id of ids) {
@@ -215,7 +216,7 @@ export class SkillReviewStore {
           this.touchLru(row.id, parsed)
           result.set(row.id, parsed)
         } catch {
-          // skip corrupt json row
+          corruptedIds.push(row.id)
         }
       }
     }
@@ -225,7 +226,11 @@ export class SkillReviewStore {
       const rec = result.get(id)
       if (rec) ordered.push(rec)
     }
-    return ordered
+    return { records: ordered, corruptedIds }
+  }
+
+  getMany(ids: readonly string[]): SessionFactRecord[] {
+    return this.getManyDetailed(ids).records
   }
 
   getAllRecords(): SessionFactRecord[] {
@@ -303,6 +308,7 @@ export class SkillReviewStore {
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
     `)
 
+    const prunedIds: string[] = []
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const existingIds = (this.db.prepare('SELECT id FROM sessions').all() as Array<{ id: string }>).map(r => r.id)
@@ -311,7 +317,7 @@ export class SkillReviewStore {
         if (!keepIds.has(oldId)) {
           deleteSession.run(oldId)
           deleteFts.run(oldId)
-          this.lru.delete(oldId)
+          prunedIds.push(oldId)
         }
       }
 
@@ -339,7 +345,6 @@ export class SkillReviewStore {
           rec.session?.cwd ?? '',
           skillsText,
         )
-        this.touchLru(item.id, rec)
       }
 
       upsertMeta.run('manifest', JSON.stringify(manifest))
@@ -355,6 +360,10 @@ export class SkillReviewStore {
       }
       throw err
     }
+
+    // Mutate in-memory LRU only after SQLite COMMIT succeeds so rollbacks never leave ghost entries.
+    for (const oldId of prunedIds) this.lru.delete(oldId)
+    for (const item of upserts) this.touchLru(item.id, item.record)
   }
 
   stats(): { sessionRows: number; lruSize: number; dbBytes: number } {

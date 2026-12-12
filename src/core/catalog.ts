@@ -15,6 +15,47 @@ export function republishCount(catalogs: readonly Pick<CatalogSnapshot, 'hash'>[
   return count
 }
 
+export interface EffectiveCatalogState {
+  readonly seq: number
+  readonly time: number | null
+  readonly hash: string
+  readonly entries: CatalogEntry[]
+  readonly map: Map<string, CatalogEntry>
+}
+
+/**
+ * Replay catalog snapshots (`update: true` = full replace, `update: false` = merge patch)
+ * up to an optional `upToSeq` (inclusive). Optionally seed from a prior effective catalog map.
+ */
+export function effectiveCatalogEntries(
+  catalogs: readonly CatalogSnapshot[] | null | undefined,
+  options: { upToSeq?: number; seed?: ReadonlyMap<string, CatalogEntry> | null } = {},
+): EffectiveCatalogState | null {
+  const sorted = [...(catalogs ?? [])].sort((a, b) => a.seq - b.seq)
+  let entries = options.seed ? new Map<string, CatalogEntry>(options.seed) : new Map<string, CatalogEntry>()
+  let active: { seq: number; time: number | null; entries: Map<string, CatalogEntry> } | null = options.seed
+    ? { seq: -1, time: null, entries }
+    : null
+  let sawAny = false
+
+  for (const row of sorted) {
+    if (options.upToSeq !== undefined && row.seq > options.upToSeq) break
+    sawAny = true
+    if (!active || row.update === true) entries = new Map()
+    for (const entry of row.entries ?? []) entries.set(entry.name, entry)
+    active = { seq: row.seq, time: row.time ?? null, entries }
+  }
+  if (!sawAny || !active) return null
+  const list = [...active.entries.values()]
+  return {
+    seq: active.seq,
+    time: active.time,
+    hash: catalogDigest(list),
+    entries: list,
+    map: active.entries,
+  }
+}
+
 /** Replay catalog snapshots by seq to determine 3-state relation at invocation time. */
 export function catalogAt(
   catalogs: readonly CatalogSnapshot[] | null | undefined,
@@ -22,25 +63,17 @@ export function catalogAt(
   seq: number,
   skillName: string,
 ): InstanceCatalogRelation {
-  let entries = new Map<string, CatalogEntry>()
-  let active: { seq: number; entries: Map<string, CatalogEntry> } | null = null
-
-  for (const row of [...(catalogs ?? [])].sort((a, b) => a.seq - b.seq)) {
-    if (row.seq >= seq) break
-    if (!active || row.update === true) entries = new Map()
-    for (const entry of row.entries ?? []) entries.set(entry.name, entry)
-    active = { seq: row.seq, entries }
-  }
+  const active = effectiveCatalogEntries(catalogs, { upToSeq: seq - 1 })
   if (!active) return { status: 'outside-catalog', catalogSeq: null, catalogHash: null }
 
   const catalogSeq = active.seq
-  const catalogHash = catalogDigest([...active.entries.values()])
+  const catalogHash = active.hash
   const shadowed = (compactions ?? []).some(
     row => row.seq < seq && Array.isArray(row.shadowed) && row.shadowed.includes(catalogSeq),
   )
   const status = shadowed
     ? 'unobservable'
-    : active.entries.has(skillName) ? 'in-catalog' : 'outside-catalog'
+    : active.map.has(skillName) ? 'in-catalog' : 'outside-catalog'
   return { status, catalogSeq, catalogHash }
 }
 

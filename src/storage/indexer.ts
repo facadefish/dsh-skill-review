@@ -28,7 +28,7 @@ import { analyzeSession, EMPTY_COUNTS } from '../core/parse.ts'
 import { buildManifest, type RegistrySnapshotLite } from '../core/metrics.ts'
 import { captureCoverage, mergeCapture, slimRecord } from '../core/record.ts'
 import type { RecordLookup } from '../core/views.ts'
-import { captureFile, readCapture } from '../host/capture.ts'
+import { captureFile, listCaptured, readCapture } from '../host/capture.ts'
 import { layout as makeLayout } from '../host/config.ts'
 import { ensureDir } from '../host/fsx.ts'
 import { SkillReviewStore } from './sqlite-store.ts'
@@ -251,6 +251,7 @@ export function createIndexer(options: IndexerOptions) {
 
     const existingSigs = mode === 'full' ? new Map() : db.readAllSignatures()
     const keepIds = new Set<string>()
+    const logById = new Map<string, { signature: string; log: HarnessLogDescriptor }>()
     const toParse: Array<{ id: string; signature: string; log: HarnessLogDescriptor }> = []
     const reusedIds: string[] = []
 
@@ -258,6 +259,7 @@ export function createIndexer(options: IndexerOptions) {
       const id = safeId(log.id || path.basename(log.dir))
       keepIds.add(id)
       const signature = `${INDEX_SCHEMA_VERSION}:${Math.round(log.mtimeMs)}:${log.sizeBytes}:${captureSignature(id)}`
+      logById.set(id, { signature, log })
       const prev = existingSigs.get(id)
       if (mode !== 'full' && prev && prev.signature === signature) {
         reusedIds.push(id)
@@ -268,29 +270,85 @@ export function createIndexer(options: IndexerOptions) {
       }
     }
 
+    // Preserve capture-only sessions (recorded by sidecar capture before/without a .jsonl.zst log).
+    const captureOnlyToParse: Array<{ id: string; signature: string }> = []
+    const capturedIds = await listCaptured(layout.capture)
+    for (const rawId of capturedIds) {
+      const id = safeId(rawId)
+      if (keepIds.has(id)) continue
+      const capSig = captureSignature(id)
+      if (capSig === '0:0') continue
+      keepIds.add(id)
+      const signature = `capture-only:${INDEX_SCHEMA_VERSION}:${capSig}`
+      const prev = existingSigs.get(id)
+      if (mode !== 'full' && prev && prev.signature === signature) {
+        reusedIds.push(id)
+        currentJob.reused += 1
+        currentJob.done += 1
+      } else {
+        captureOnlyToParse.push({ id, signature })
+      }
+      currentJob.total += 1
+    }
+
+    // Validate reused rows up front: any corrupted `record_json` must be re-parsed instead of silently dropped.
+    const reusedRecords: SessionFactRecord[] = []
+    if (reusedIds.length > 0) {
+      const loaded = db.getManyDetailed(reusedIds)
+      reusedRecords.push(...loaded.records)
+      if (loaded.corruptedIds.length > 0) {
+        logger?.warn?.(`dsh-skill-review: ${loaded.corruptedIds.length} corrupted SQLite session rows detected; re-indexing`)
+        for (const badId of loaded.corruptedIds) {
+          currentJob.reused = Math.max(0, currentJob.reused - 1)
+          currentJob.done = Math.max(0, currentJob.done - 1)
+          const logEntry = logById.get(badId)
+          if (logEntry) {
+            toParse.push({ id: badId, signature: logEntry.signature, log: logEntry.log })
+          } else {
+            const capSig = captureSignature(badId)
+            if (capSig !== '0:0') {
+              captureOnlyToParse.push({ id: badId, signature: `capture-only:${INDEX_SCHEMA_VERSION}:${capSig}` })
+            } else {
+              currentJob.errors += 1
+            }
+          }
+        }
+      }
+    }
+
     if (cancelRequested) {
       currentJob.state = 'cancelled'
       currentJob.finishedAt = now()
       return currentJob
     }
 
-    // Parallel decode in workers when batch is large enough and built worker exists
+    // Cap worker concurrency for very large logs (>= 8MB compressed) to keep peak RSS bounded
+    const LARGE_FILE_BYTES = 8 * 1024 * 1024
     const workerUrl = adapter.id === 'dsh' ? resolveWorkerUrl() : null
-    const cpuCap = Math.max(1, Math.min(parallelWorkers, (os.availableParallelism?.() ?? 4) - 1, 6))
-    const decodedFromWorkers =
-      workerUrl && toParse.length >= 6 && cpuCap > 1
-        ? await decodeBatchInWorkers(
-            toParse.map(item => ({
-              id: item.id,
-              file: item.log.file,
-              mtimeMs: item.log.mtimeMs,
-              sizeBytes: item.log.sizeBytes,
-            })),
-            workerUrl,
-            Math.min(cpuCap, toParse.length),
-            () => cancelRequested,
-          )
-        : null
+    const cpuCap = Math.max(1, Math.min(parallelWorkers, (os.availableParallelism?.() ?? 4) - 1, 4))
+    const decodedFromWorkers = new Map<string, { record: SessionFactRecord; error: string | null; badLines: number }>()
+    if (workerUrl && toParse.length >= 6 && cpuCap > 1) {
+      const smallItems = toParse.filter(item => item.log.sizeBytes < LARGE_FILE_BYTES)
+      const largeItems = toParse.filter(item => item.log.sizeBytes >= LARGE_FILE_BYTES)
+      if (smallItems.length > 0) {
+        const res = await decodeBatchInWorkers(
+          smallItems.map(item => ({ id: item.id, file: item.log.file, mtimeMs: item.log.mtimeMs, sizeBytes: item.log.sizeBytes })),
+          workerUrl,
+          Math.min(cpuCap, smallItems.length),
+          () => cancelRequested,
+        )
+        for (const [k, v] of res) decodedFromWorkers.set(k, v)
+      }
+      if (largeItems.length > 0 && !cancelRequested) {
+        const res = await decodeBatchInWorkers(
+          largeItems.map(item => ({ id: item.id, file: item.log.file, mtimeMs: item.log.mtimeMs, sizeBytes: item.log.sizeBytes })),
+          workerUrl,
+          1,
+          () => cancelRequested,
+        )
+        for (const [k, v] of res) decodedFromWorkers.set(k, v)
+      }
+    }
 
     const upserts: Array<{ id: string; signature: string; record: SessionFactRecord }> = []
 
@@ -303,7 +361,7 @@ export function createIndexer(options: IndexerOptions) {
       currentJob.current = item.id
 
       let record: SessionFactRecord
-      const workerHit = decodedFromWorkers?.get(item.id)
+      const workerHit = decodedFromWorkers.get(item.id)
       if (workerHit) {
         record = workerHit.record
         if (workerHit.error) currentJob.errors += 1
@@ -342,6 +400,66 @@ export function createIndexer(options: IndexerOptions) {
       currentJob.done += 1
     }
 
+    for (const item of captureOnlyToParse) {
+      if (cancelRequested) {
+        currentJob.state = 'cancelled'
+        currentJob.finishedAt = now()
+        return currentJob
+      }
+      currentJob.current = item.id
+      const capture = await readCapture(layout.capture, item.id)
+      if (!capture.ok) {
+        currentJob.errors += 1
+        currentJob.done += 1
+        continue
+      }
+      const coverage = captureCoverage(capture.rows)
+      const capTimes = capture.rows.map(r => r.time).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+      const createdAt = capTimes.length > 0 ? Math.min(...capTimes) : null
+      const updatedAt = capTimes.length > 0 ? Math.max(...capTimes) : now()
+      const baseRecord: SessionFactRecord = {
+        schemaVersion: INDEX_SCHEMA_VERSION,
+        session: {
+          id: item.id,
+          title: null,
+          cwd: '',
+          project: '未命名项目',
+          createdAt,
+          updatedAt,
+          origin: null,
+          parent: null,
+          depth: 0,
+          agentPreset: null,
+          isSeeded: false,
+          subagent: false,
+          harness: 'dsh',
+        },
+        revision: { mtimeMs: updatedAt, sizeBytes: 0 },
+        counts: { ...EMPTY_COUNTS },
+        catalogs: [],
+        invocations: [],
+        loads: [],
+        results: [],
+        instances: [],
+        timeline: [],
+        turns: [],
+        blanks: [],
+        compactions: [],
+        workspace: [],
+        capture: { coverage },
+        unreadable: null,
+      }
+      const merged = capture.rows.length > 0 ? mergeCapture(baseRecord, capture.rows) : baseRecord
+      const finalRecord: SessionFactRecord = {
+        ...slimRecord(merged, { estimateTokens }),
+        capture: { coverage },
+        session: { ...merged.session, id: item.id, project: merged.session.project || '未命名项目' },
+      }
+      upserts.push({ id: item.id, signature: item.signature, record: finalRecord })
+      currentJob.parsed += 1
+      currentJob.done += 1
+    }
+
     if (cancelRequested) {
       currentJob.state = 'cancelled'
       currentJob.finishedAt = now()
@@ -349,11 +467,8 @@ export function createIndexer(options: IndexerOptions) {
       return currentJob
     }
 
-    // Build unified manifest from reused + newly upserted records
-    const allRecords: SessionFactRecord[] = []
-    if (reusedIds.length > 0) {
-      allRecords.push(...db.getMany(reusedIds))
-    }
+    // Build unified manifest from verified reused + newly upserted records
+    const allRecords: SessionFactRecord[] = [...reusedRecords]
     for (const item of upserts) allRecords.push(item.record)
 
     const builtAt = now()
