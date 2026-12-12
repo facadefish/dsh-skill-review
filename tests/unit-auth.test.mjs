@@ -95,3 +95,50 @@ test('token 模式未配置 token：首次带 Bearer 时生成 ~/.dsh 风格的 
   const ok = await get(host.handle, { authorization: `Bearer ${token}` })
   assert.equal(ok.status, 200)
 })
+
+test('B1 失败关闭：webServer.getOrigin 缺失、抛错或伪造 Host/X-Forwarded-Proto 一律 403', async () => {
+  const hostMissing = await boot({ root: path.join(TMP, 'no-origin') })
+  hostMissing.ctx.webServer.getOrigin = undefined
+  const r1 = await get(hostMissing.handle, { origin: 'http://evil.example', host: 'evil.example' })
+  assert.equal(r1.status, 403, '无 getOrigin 时绝不能回退 Host 放行')
+  assert.equal(r1.json.error.code, 'forbidden')
+
+  const hostThrows = await boot({ root: path.join(TMP, 'throw-origin') })
+  hostThrows.ctx.webServer.getOrigin = () => { throw new Error('origin unavailable') }
+  const r2 = await get(hostThrows.handle, { origin: 'http://evil.example', host: 'evil.example' })
+  assert.equal(r2.status, 403, 'getOrigin 抛错时必须失败关闭返回 403')
+
+  const r3 = await get(hostThrows.handle, {
+    origin: 'https://evil.example',
+    host: 'evil.example',
+    'x-forwarded-proto': 'https',
+  })
+  assert.equal(r3.status, 403, '默认配置下伪造 X-Forwarded-Proto 必须 403')
+
+  // 显式开启 http.trustForwardedOrigin 后才允许反代 Host/Proto
+  const hostOptIn = await boot({
+    root: path.join(TMP, 'opt-in-origin'),
+    options: { config: { http: { trustForwardedOrigin: true } } },
+  })
+  hostOptIn.ctx.webServer.getOrigin = () => { throw new Error('proxied') }
+  const r4 = await get(hostOptIn.handle, {
+    origin: 'https://proxy.local',
+    host: 'proxy.local',
+    'x-forwarded-proto': 'https',
+  })
+  assert.equal(r4.status, 200)
+})
+
+test('token 文件不可写时返回 503 auth_unavailable 且响应体不回显绝对路径', async () => {
+  const blockerPath = path.join(TMP, 'blocked-file')
+  fs.writeFileSync(blockerPath, 'not-a-directory')
+  const badTokenFile = path.join(blockerPath, 'nested', 'token')
+  const host = await boot({
+    root: path.join(TMP, 'token-fail'),
+    options: { config: { http: { requireToken: true, tokenFile: badTokenFile } } },
+  })
+  const res = await get(host.handle, { authorization: 'Bearer any-token' })
+  assert.equal(res.status, 503)
+  assert.equal(res.json.error.code, 'auth_unavailable')
+  assert.ok(!JSON.stringify(res.json).includes(TMP), '错误响应体绝不可泄漏本机绝对路径')
+})

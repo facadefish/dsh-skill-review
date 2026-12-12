@@ -73,27 +73,20 @@
       "immediately": false,
       "inject": [
         "@deepseek-ai/dsh-client-ui-slots",
-        "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-primitives"
+        "@deepseek-ai/dsh-client-locale"
       ]
-    },
-    "compatibility": {
-      "dshReleases": {
-        "0.2.2-rc.1+": "compatible",
-        "0.2.3-alpha.1+": "compatible"
-      }
     }
   },
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0"
+    "dsh": ">=0.2.2-rc.1 <0.3.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.1 <5.0.0",
-    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0",
-    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0",
-    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0",
-    "@deepseek-ai/dsh-host-webserver": ">=0.2.2-rc.1 <0.3.0 || >=0.2.3-alpha.1 <0.4.0",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.2-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.2-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-host-webserver": ">=0.2.2-rc.1 <0.3.0",
     "@deepseek-ai/schemastery": ">=3.18.0 <4.0.0",
     "react": "^18.2.0 || ^19.0.0"
   },
@@ -115,7 +108,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/unit-*.test.mjs tests/smoke-host.test.mjs tests/client-mount.test.mjs tests/guard-*.test.mjs tests/e2e-corpus.test.mjs tests/cli.test.mjs tests/diff-and-workflow.test.mjs",
+    "test": "npm run build && node --test tests/unit-*.test.mjs tests/smoke-host.test.mjs tests/client-mount.test.mjs tests/guard-*.test.mjs tests/e2e-corpus.test.mjs tests/cli.test.mjs tests/diff-and-workflow.test.mjs",
     "test:ci": "npm run typecheck && npm run build && node --test --test-concurrency=1 tests/unit-*.test.mjs tests/smoke-host.test.mjs tests/client-mount.test.mjs tests/guard-*.test.mjs tests/e2e-corpus.test.mjs tests/cli.test.mjs tests/diff-and-workflow.test.mjs && npm run pack:check",
     "benchmark": "node scripts/benchmark.mjs",
     "pack:check": "node scripts/pack-check.mjs",

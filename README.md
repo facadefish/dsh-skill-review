@@ -13,10 +13,9 @@ MIT · Node ≥ 24.9 · DSH 0.2.2 & 0.2.3 · npm / GitHub Release / dshmarket
 
 - **协议级 RFC 8878 帧解码 + 并行加速**：结构化解析多帧 zstd 会话日志，杜绝载荷内嵌魔数误切，支持写入中断尾帧恢复；结合 `worker_threads` 并行与单上下文流式解压，实测 340 MB / 835 份真实会话冷索引约 **4.4 秒**（增量刷新 **< 200ms**）。
 - **Node 24 原生 `node:sqlite` 派生索引（零原生依赖）**：WAL 模式 + `PRAGMA application_id`/`user_version` 自动重建 + FTS5 全文搜索，取消 400 会话硬顶，重启毫秒级就绪。
-- **四大宿主原生表面（复用 `@deepseek-ai/dsh-client-ui-primitives` + `--dsw-*`）**：
+- **三大宿主原生表面（复用 `@deepseek-ai/dsh-client-ui-primitives` + 真实 `--dsw-*` 主题令牌）**：
   - **全屏精密遥测工作台**（`main` + `sidebar.panellist`）：7 视图下钻、SVG 双柱趋势与轮次泳道图、大列表虚拟滚动、`⌘K` 快速跳转、全部时间线事件码中英双语翻译。
   - **会话右侧栏实时伴随面板**（`sidebar.right.pane.tab` + SSE 推送）：聊天时实时查看当前会话的目录曝光、加载次数、失败、重复与估算 token。
-  - **会话面板摘要条**（`conversation.session.panel.section`）：精简呈现当前会话技能活动计数。
   - **插件页原生配置卡**（`plugins.bundle.config`）：实时开关旁路采集、自动刷新、右侧栏与可选只读 Agent 工具，免重启即时生效。
 - **确定性工作流（零黑盒评分）**：
   - **前后版本 / 时间窗对照（`#/compare`）**：并排对比触发率、失败率、重复加载与目录描述 Diff。

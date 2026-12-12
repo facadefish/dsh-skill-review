@@ -19,17 +19,39 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
           cache: npm
+      - name: Verify tag matches package.json version
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          if [ "v${PKG_VER}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VER}"
+            exit 1
+          fi
       - run: npm ci
       - run: npm run test:ci
-      - name: Pack prebuilt tarball for GitHub Release & dshmarket
-        run: npm pack
+      - name: Verify prebuilt lib/ has zero drift
+        run: git diff --exit-code -- lib
+      - name: Pack prebuilt tarball and checksums
+        run: |
+          npm pack --ignore-scripts
+          sha256sum dsh-skill-review-*.tgz > SHA256SUMS.txt
       - name: Upload prebuilt tarball to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dsh-skill-review-*.tgz
+          files: |
+            dsh-skill-review-*.tgz
+            SHA256SUMS.txt
           generate_release_notes: true
       - name: Publish to npm
-        if: ${{ secrets.NPM_TOKEN != '' }}
-        run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN}" ]; then
+            echo "NPM_TOKEN not configured; skipping npm publish."
+            exit 0
+          fi
+          PROVENANCE_FLAG=""
+          if [ "${REPO_PRIVATE}" = "false" ]; then
+            PROVENANCE_FLAG="--provenance"
+          fi
+          npm publish ${PROVENANCE_FLAG} --access public

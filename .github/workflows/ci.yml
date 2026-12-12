@@ -33,3 +33,9 @@ jobs:
 
       - name: Typecheck, build, test and pack:check
         run: npm run test:ci
+
+      - name: Verify prebuilt lib/ has zero drift
+        run: git diff --exit-code -- lib
+
+      - name: Validate workflow context syntax
+        run: node -e "const fs=require('fs'); for (const f of ['.github/workflows/ci.yml','.github/workflows/release.yml']) { const s=fs.readFileSync(f,'utf8'); if (/^\s*if:.*secrets\./m.test(s)) throw new Error('Invalid secrets context in steps.if: '+f); }"

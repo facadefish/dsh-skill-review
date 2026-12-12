@@ -368,11 +368,19 @@ test('刷新作业查到终态，导出不带参数导整份清单', async (t) =
   const exported = await call(host.handle, { url: `${API_PREFIX}/export` })
   assert.equal(exported.status, 200)
   assert.equal(exported.json.kind, 'manifest')
-  assert.equal(Array.isArray(exported.json.manifest.sessions), true)
+  assert.equal(exported.json.redacted, true)
+  assert.equal(exported.headers['x-dsh-skill-review-redacted'], 'true')
+
+  const exportedRaw = await call(host.handle, { url: `${API_PREFIX}/export?raw=1` })
+  assert.equal(exportedRaw.status, 200)
+  assert.equal(exportedRaw.json.kind, 'manifest')
+  assert.equal(exportedRaw.json.redacted, false)
+  assert.equal(Array.isArray(exportedRaw.json.manifest.sessions), true)
 
   const bySession = await call(host.handle, { url: `${API_PREFIX}/export?session=session-smoke-0001` })
   assert.equal(bySession.status, 200)
   assert.equal(bySession.json.kind, 'session')
+  assert.equal(bySession.json.redacted, true)
   assert.match(bySession.headers['content-disposition'] ?? '', /attachment/)
 })
 

@@ -1,15 +1,17 @@
 /**
- * Client mount & 4-surface verification against the REAL built `lib/client.js`.
+ * Client mount & 3-surface verification against the REAL built `lib/client.js`.
  * Proves:
  *   1. Valid DSH `window.__ModuleLoader__.load({ id, factory })` wrapper.
- *   2. Registers all 4 DSH host surfaces (`main`, `sidebar.panellist`,
- *      `plugins.bundle.config`, `conversation.session.panel.section`,
- *      and `sidebarRightTabs` + `sidebar.right.pane.tab`) with clean disposal.
- *   3. Precision native CSS uses `--dsw-*` host tokens, zero `@keyframes`,
- *      and includes `prefers-reduced-motion: reduce`.
- *   4. Zero causal banned words across both zh & en dictionaries.
- *   5. All 7 hash routes parse & round-trip cleanly (including `#/compare`).
- *   6. Renders every surface without throwing using a lightweight React tree harness.
+ *   2. Registers ONLY real, verified DSH 0.2.2/0.2.3 host surfaces (`main`, `sidebar.panellist`,
+ *      `plugins.bundle.config`, `sidebar.right.pane.tab`, `sidebar.right.pane.tab.title`,
+ *      plus `sidebarRightTabs`); fake `slots.register` THROWS on undeclared slot names.
+ *   3. Precision native CSS uses ONLY real DSH `--dsw-*` tokens (no phantom `--dsw-alias-text-*`,
+ *      `--dsw-alias-status-*`, or `--dsw-font-sans`), zero `@keyframes`, and supports
+ *      `prefers-reduced-motion: reduce`.
+ *   4. Locale follows real DSH `locale.getLocale()` API; zh & en dictionaries align 1:1 with zero banned words.
+ *   5. Deep-link invokes real DSH `layout.selectPanel(panelId)` and teardown clears active panel.
+ *   6. Stateful React rendering + fetch stub verifies actual rendered content across surfaces,
+ *      zero banned words in rendered text, and Export JSON links to redacted `/report?format=json`.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -22,26 +24,117 @@ import { assertNoBanned } from './helpers/copy-policy.mjs'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLIENT_FILE = path.join(REPO, 'lib', 'client.js')
 
-function makeFakeReact() {
-  return {
+const REAL_DSH_SLOTS = new Set([
+  'main',
+  'sidebar.panellist',
+  'plugins.bundle.config',
+  'sidebar.right.pane.tab',
+  'sidebar.right.pane.tab.title',
+])
+
+function makeStatefulReact() {
+  let currentHook = 0
+  let hooks = []
+  let pendingEffects = []
+
+  const React = {
     Fragment: Symbol.for('react.fragment'),
     createElement(type, props, ...children) {
-      return { type, props: { ...(props ?? {}), children: children.length <= 1 ? children[0] : children } }
+      const flat = children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false && c !== true)
+      return { type, props: { ...(props ?? {}), children: flat.length <= 1 ? flat[0] : flat } }
     },
     useState(init) {
-      return [typeof init === 'function' ? init() : init, () => {}]
+      const idx = currentHook++
+      if (!(idx in hooks)) hooks[idx] = typeof init === 'function' ? init() : init
+      const setState = val => {
+        hooks[idx] = typeof val === 'function' ? val(hooks[idx]) : val
+      }
+      return [hooks[idx], setState]
     },
-    useEffect() {},
+    useEffect(fn, deps) {
+      const idx = currentHook++
+      const prev = hooks[idx]
+      const changed = !prev || !deps || deps.some((d, i) => d !== prev[i])
+      if (changed) {
+        hooks[idx] = deps ?? []
+        pendingEffects.push(fn)
+      }
+    },
     useMemo(fn) {
       return fn()
     },
     useCallback(fn) {
       return fn
     },
+    __reset() {
+      currentHook = 0
+      hooks = []
+      pendingEffects = []
+    },
+    __beginRender() {
+      currentHook = 0
+      pendingEffects = []
+    },
+    __flushEffects() {
+      const run = pendingEffects.splice(0)
+      for (const fn of run) {
+        try {
+          fn()
+        } catch {
+          // ignore cleanup in unit harness
+        }
+      }
+    },
+  }
+  return React
+}
+
+function renderTree(node, maxDepth = 20) {
+  if (node == null || typeof node === 'boolean' || maxDepth <= 0) return null
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(n => renderTree(n, maxDepth - 1))
+  if (typeof node.type === 'function') {
+    const out = node.type(node.props ?? {})
+    return renderTree(out, maxDepth - 1)
+  }
+  if (node.type === Symbol.for('react.fragment')) {
+    return renderTree(node.props?.children, maxDepth - 1)
+  }
+  return {
+    tag: String(node.type),
+    props: node.props ?? {},
+    children: renderTree(node.props?.children, maxDepth - 1),
   }
 }
 
-function loadClientModule(fakeReact = makeFakeReact()) {
+function collectText(tree, acc = []) {
+  if (tree == null) return acc
+  if (typeof tree === 'string') {
+    acc.push(tree)
+    return acc
+  }
+  if (Array.isArray(tree)) {
+    for (const item of tree) collectText(item, acc)
+    return acc
+  }
+  if (typeof tree === 'object' && tree.children) collectText(tree.children, acc)
+  return acc
+}
+
+function collectElements(tree, pred, acc = []) {
+  if (tree == null) return acc
+  if (Array.isArray(tree)) {
+    for (const item of tree) collectElements(item, pred, acc)
+    return acc
+  }
+  if (typeof tree === 'object') {
+    if (pred(tree)) acc.push(tree)
+    if (tree.children) collectElements(tree.children, pred, acc)
+  }
+  return acc
+}
+
+function loadClientModule(fakeReact = makeStatefulReact(), fetchStub = null) {
   const code = fs.readFileSync(CLIENT_FILE, 'utf8')
   let loaded = null
   const sandbox = {
@@ -60,7 +153,9 @@ function loadClientModule(fakeReact = makeFakeReact()) {
       createElement: () => ({ id: '', textContent: '', parentNode: null }),
       head: { appendChild() {} },
     },
-    navigator: { language: 'zh-CN' },
+    navigator: { language: 'zh-CN', clipboard: { writeText: async () => {} } },
+    fetch: fetchStub ?? (async () => ({ ok: true, status: 200, json: async () => ({}) })),
+    EventSource: undefined,
     console,
     setTimeout,
     clearTimeout,
@@ -71,7 +166,7 @@ function loadClientModule(fakeReact = makeFakeReact()) {
     if (id === 'react') return fakeReact
     throw new Error(`module not mounted: ${id}`)
   })
-  return { id: loaded.id, mod }
+  return { id: loaded.id, mod, sandbox, React: fakeReact }
 }
 
 test('模块格式：id 是包名，导出 apply / inject 与 __test__', () => {
@@ -82,33 +177,57 @@ test('模块格式：id 是包名，导出 apply / inject 与 __test__', () => {
   assert.ok(mod.__test__)
 })
 
-test('apply 注册全部 4 大宿主表面并在卸载时完整清理', () => {
+test('B5：apply 仅注册 DSH 0.2.2/0.2.3 真实声明的 3 大表面，未声明槽名必抛错，且卸载完整清理', () => {
   const { mod } = loadClientModule()
   const registeredSlots = []
+  const injectedSlotNames = []
   const rightTabs = []
   const registeredLocales = []
-  const cleanups = []
+  const selectedPanels = []
+  const warnings = []
+
+  const slotsApi = {
+    inject(slotName, factory) {
+      if (!REAL_DSH_SLOTS.has(slotName)) {
+        throw new Error(`undeclared DSH slot: ${slotName}`)
+      }
+      injectedSlotNames.push(slotName)
+      return factory()
+    },
+    register(meta, render) {
+      if (!REAL_DSH_SLOTS.has(meta?.name)) {
+        throw new Error(`undeclared DSH slot: ${meta?.name}`)
+      }
+      registeredSlots.push({ meta, render })
+      return () => {
+        const idx = registeredSlots.findIndex(r => r.meta === meta)
+        if (idx >= 0) registeredSlots.splice(idx, 1)
+      }
+    },
+  }
+
+  const layoutApi = {
+    panelInfo: { getSnapshot: () => ({ activePanelId: 'dsh-skill-review' }) },
+    selectPanel(panelId) {
+      selectedPanels.push(panelId)
+    },
+  }
 
   const ctx = {
+    logger: { warn: msg => warnings.push(String(msg)) },
     locale: {
-      active: 'zh',
-      register(ns, lang, dict) {
-        registeredLocales.push({ ns, lang, keys: Object.keys(dict).length })
+      getLocale: () => ({ active: 'zh-CN' }),
+      subscribe: () => () => {},
+      register(ns, dict) {
+        registeredLocales.push({ ns, langs: Object.keys(dict) })
+        return () => {}
       },
     },
-    slots: {
-      register(meta, render) {
-        registeredSlots.push({ meta, render })
-        return () => {
-          const idx = registeredSlots.findIndex(r => r.meta === meta)
-          if (idx >= 0) registeredSlots.splice(idx, 1)
-        }
-      },
-    },
+    slots: slotsApi,
     inject(deps, fn) {
       if (deps.includes('sidebarRightTabs')) {
         const subDispose = fn({
-          slots: ctx.slots,
+          slots: slotsApi,
           sidebarRightTabs: {
             register(tab) {
               rightTabs.push(tab)
@@ -125,53 +244,90 @@ test('apply 注册全部 4 大宿主表面并在卸载时完整清理', () => {
     },
     get(key) {
       if (key === 'uiWorkspace') return { openSession() {} }
+      if (key === 'layout') return layoutApi
       return null
     },
     effect(fn) {
-      const d = fn()
-      if (typeof d === 'function') cleanups.push(d)
+      fn()
     },
   }
 
   const dispose = mod.apply(ctx)
-  const slotNames = registeredSlots.map(s => s.meta.name)
-  assert.ok(slotNames.includes('main'), '应注册 main 主工作台')
-  assert.ok(slotNames.includes('sidebar.panellist'), '应注册左侧栏入口')
-  assert.ok(slotNames.includes('plugins.bundle.config'), '应注册插件页配置卡')
-  assert.ok(slotNames.includes('conversation.session.panel.section'), '应注册会话面板摘要条')
-  assert.ok(slotNames.includes('sidebar.right.pane.tab'), '应注册右侧栏实时伴随面板')
-  assert.ok(slotNames.includes('sidebar.right.pane.tab.title'), '应注册右侧栏标题槽')
+  const slotNames = registeredSlots.map(s => s.meta.name).sort()
+  assert.deepEqual(
+    slotNames,
+    ['main', 'plugins.bundle.config', 'sidebar.panellist', 'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title'],
+    '必须只注册真实存在的 DSH 槽位，不得注册不存在的 conversation.session.panel.section',
+  )
+  assert.ok(injectedSlotNames.includes('main') && injectedSlotNames.includes('sidebar.panellist'), 'main 与 sidebar.panellist 应通过 slots.inject 注册')
   assert.equal(rightTabs.length, 1, '应注册 sidebarRightTabs 条目')
-  assert.equal(registeredLocales.length, 2, '应注册 zh 和 en 两套客户端词典')
+  assert.equal(registeredLocales.length, 1, '应调用 ctx.locale.register 注册词典')
+  assert.equal(warnings.length, 0, `正常宿主下不应产生注册警告: ${warnings.join('; ')}`)
 
   const mainSlot = registeredSlots.find(s => s.meta.name === 'main')
   const sideSlot = registeredSlots.find(s => s.meta.name === 'sidebar.panellist')
   assert.equal(mainSlot.meta.key, sideSlot.meta.id)
 
-  for (const s of registeredSlots) {
-    assert.doesNotThrow(() => s.render({ sessionId: 'sess-1', size: 18 }))
-  }
-  assert.doesNotThrow(() => sideSlot.render({}))
+  // Deep link from MainWorkspace -> skills-manager must invoke real layout.selectPanel
+  const mainEl = mainSlot.render({})
+  mainEl.props.onOpenSkillsManager('alpha')
+  assert.ok(selectedPanels.includes('skills-manager'), '深链应调用真实宿主 layout.selectPanel("skills-manager")')
 
+  // Deep link from RightSidebarTab -> main audit panel
+  const rightSlot = registeredSlots.find(s => s.meta.name === 'sidebar.right.pane.tab')
+  const rightEl = rightSlot.render({ sessionId: 'sess-1' })
+  rightEl.props.onOpenFullAudit('sess-1')
+  assert.ok(selectedPanels.includes('dsh-skill-review'), '右侧栏深链应调用 layout.selectPanel("dsh-skill-review")')
+
+  // Teardown must dispose all slots & deselect active main panel
   dispose()
   assert.equal(registeredSlots.length, 0)
   assert.equal(rightTabs.length, 0)
+  assert.equal(selectedPanels[selectedPanels.length - 1], null, '卸载当前激活的 main 面板时应调用 layout.selectPanel(null)')
 })
 
-test('CSS 遵循宿主原生精密令牌规范：使用 --dsw-*、零 @keyframes、支持 prefers-reduced-motion', () => {
+test('CSS 仅使用真实 DSH ui-theme 令牌：无假令牌、零 @keyframes、支持 prefers-reduced-motion', () => {
   const { mod } = loadClientModule()
   const css = mod.__test__.CSS
-  assert.ok(css.includes('--dsw-alias-bg-base'), '应复用宿主背景令牌')
-  assert.ok(css.includes('--dsw-alias-brand-primary'), '应复用宿主品牌令牌')
-  assert.ok(css.includes('--dsw-alias-border-l2'), '应复用宿主边框令牌')
+  for (const realTok of [
+    '--dsw-alias-bg-base',
+    '--dsw-alias-brand-primary',
+    '--dsw-alias-border-l2',
+    '--dsw-alias-label-primary',
+    '--dsw-alias-label-secondary',
+    '--dsw-alias-label-tertiary',
+    '--dsw-alias-state-success-primary',
+    '--dsw-alias-state-warn-primary',
+    '--dsw-alias-state-error-primary',
+    '--dsw-font-family',
+  ]) {
+    assert.ok(css.includes(realTok), `应复用真实 DSH 令牌 ${realTok}`)
+  }
+  for (const phantomTok of [
+    '--dsw-alias-text-primary',
+    '--dsw-alias-text-secondary',
+    '--dsw-alias-text-tertiary',
+    '--dsw-alias-status-success',
+    '--dsw-alias-status-warning',
+    '--dsw-alias-status-error',
+    '--dsw-font-sans',
+  ]) {
+    assert.ok(!css.includes(phantomTok), `禁止使用不存在的假令牌 ${phantomTok}`)
+  }
   assert.ok(!/@keyframes\b/i.test(css), '禁止 @keyframes 持续动画')
   assert.ok(css.includes('prefers-reduced-motion: reduce'), '必须提供 reduced-motion 降级')
   assert.ok(css.includes('container-type: inline-size'), '应使用容器查询适配窄栏与全屏')
 })
 
-test('中英双语词典键集合完整对齐、无因果禁词，且全部时间线事件码已翻译', () => {
+test('detectLang 遵循 DSH 真实 localeRuntime.getLocale()，双语词典完整对齐且无禁词', () => {
   const { mod } = loadClientModule()
   const { zh, en } = mod.__test__.DICT
+  const { detectLang } = mod.__test__
+
+  assert.equal(detectLang({ getLocale: () => ({ active: 'en-US' }) }), 'en')
+  assert.equal(detectLang({ getLocale: () => ({ active: 'zh-CN' }) }), 'zh')
+  assert.equal(detectLang({ getSnapshot: () => ({ active: 'en' }) }), 'en')
+
   const zhKeys = Object.keys(zh).sort()
   const enKeys = Object.keys(en).sort()
   assert.deepEqual(enKeys, zhKeys, 'zh 与 en 词典 key 必须一一对应')
@@ -183,6 +339,92 @@ test('中英双语词典键集合完整对齐、无因果禁词，且全部时�
     assert.ok(zh[`timeline.${code}`], `缺少中文时间线翻译: timeline.${code}`)
     assert.ok(en[`timeline.${code}`], `缺少英文时间线翻译: timeline.${code}`)
   }
+  for (const status of ['in-catalog', 'outside-catalog', 'unobservable']) {
+    assert.ok(zh[`catalog.${status}`], `缺少中文目录态翻译: catalog.${status}`)
+    assert.ok(en[`catalog.${status}`], `缺少英文目录态翻译: catalog.${status}`)
+  }
+})
+
+test('有状态渲染与交互断言：主工作台/配置卡正常渲染内容、无禁词，且导出 JSON 指向脱敏 /report?format=json', async () => {
+  const fetchCalls = []
+  const makeRes = payload => ({
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify(payload),
+    json: async () => payload,
+  })
+  const fetchStub = async url => {
+    fetchCalls.push(String(url))
+    if (String(url).includes('/config')) {
+      return makeRes({
+        capture: { enabled: true },
+        index: { autoRefresh: true, maxSessions: 5000 },
+        http: { requireToken: false },
+        agentTool: { enabled: false, registered: false },
+        ui: { showRightSidebarTab: true },
+      })
+    }
+    return makeRes({
+      kpis: {
+        sessions: 4,
+        sessionsWithSkillActivity: 4,
+        skills: 2,
+        loads: 4,
+        userLoads: 0,
+        failures: 1,
+        completed: 4,
+        duplicates: 1,
+        catalogChars: 386,
+        triggerRate: { numerator: 3, denominator: 4, value: 0.75 },
+        failureRate: { numerator: 1, denominator: 4, value: 0.25 },
+      },
+      totals: { skills: 5, injectedChars: 1200 },
+      topSkills: [{ name: 'alpha', loads: 3, exposures: 2, sessions: 2, failures: 0 }],
+      untriggered: [{ name: 'delta', exposures: 1 }],
+      trend: [],
+      labels: {},
+    })
+  }
+
+  const { mod, React } = loadClientModule(makeStatefulReact(), fetchStub)
+  const t = key => mod.__test__.DICT.zh[key] ?? key
+
+  // 1) MainWorkspace renders topbar, nav, settings modal with redacted /report?format=json link
+  React.__reset()
+  React.__beginRender()
+  const tree1 = renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  const text1 = collectText(tree1).join(' ')
+  assert.ok(text1.includes('技能使用事实台'), `主工作台应渲染标题，实际：${text1.slice(0, 120)}`)
+  assertNoBanned(text1, 'MainWorkspace.render')
+
+  // Open settings modal via clicking settings button and assert Export JSON href
+  const buttons = collectElements(tree1, el => el.tag === 'button' && collectText(el).join('').includes('设置'))
+  assert.ok(buttons.length > 0, '主工作台应有设置按钮')
+  buttons[0].props.onClick()
+  React.__beginRender()
+  const treeWithModal = renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
+  const exportLinks = collectElements(treeWithModal, el => el.tag === 'a' && typeof el.props?.href === 'string')
+  const jsonLink = exportLinks.find(el => String(el.props.download ?? '').endsWith('.json'))
+  assert.ok(jsonLink, '设置弹窗应有导出 JSON 链接')
+  assert.ok(
+    jsonLink.props.href.includes('/report?format=json'),
+    `B2：导出 JSON 必须指向脱敏 /report?format=json，实际：${jsonLink.props.href}`,
+  )
+  assert.ok(!jsonLink.props.href.endsWith('/export'), '导出 JSON 不得直连原始 /export')
+
+  // 2) BundleConfigCard fetches /config and renders switches without phantom sessionPanel
+  React.__reset()
+  React.__beginRender()
+  renderTree(React.createElement(mod.__test__.BundleConfigCard, { t }))
+  React.__flushEffects()
+  await new Promise(r => setTimeout(r, 10))
+  React.__beginRender()
+  const cfgTree = renderTree(React.createElement(mod.__test__.BundleConfigCard, { t }))
+  const cfgText = collectText(cfgTree).join(' ')
+  assert.ok(cfgText.includes('旁路事件采集'), '配置卡应渲染旁路采集开关')
+  assert.ok(!cfgText.includes('会话面板摘要条'), '配置卡不得包含不存在的会话面板开关')
+  assertNoBanned(cfgText, 'BundleConfigCard.render')
+  assert.ok(fetchCalls.some(u => u.includes('/config')), '配置卡应调用 /config 接口')
 })
 
 test('parseHash 与 routeToHash 覆盖全部 7 条深链并安全回落总览', () => {

@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { apply } from '../lib/index.js'
-import { readSessionLog, listSessionLogs } from '../lib/core.js'
+import { readSessionLog, listSessionLogs, republishCount, effectiveCatalogEntries } from '../lib/core.js'
 import { makeCtx, fakeSkills } from './helpers/host-harness.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -47,22 +47,22 @@ after(() => {
 const expected = {
   'session-syn-0001': {
     events: 8, turns: 2, catalogMessages: 2, catalogChars: 182,
-    loads: 1, userLoads: 0, failures: 0,
+    loads: 1, userLoads: 0, completed: 1, failures: 0, duplicates: 0, outsideCatalogLoads: 0,
     changes: 1, loadedOnlyInCatalog: ['alpha'], neverLoaded: ['beta', 'gamma'], loadNames: ['alpha'],
   },
   'session-syn-0002': {
     events: 9, turns: 1, catalogMessages: 1, catalogChars: 72,
-    loads: 2, userLoads: 0, failures: 0,
+    loads: 2, userLoads: 0, completed: 2, failures: 0, duplicates: 1, outsideCatalogLoads: 0,
     changes: 0, loadedOnlyInCatalog: ['alpha'], neverLoaded: ['beta'], loadNames: ['alpha'],
   },
   'session-syn-0003': {
     events: 6, turns: 1, catalogMessages: 1, catalogChars: 56,
-    loads: 1, userLoads: 0, failures: 1,
+    loads: 1, userLoads: 0, completed: 1, failures: 1, duplicates: 0, outsideCatalogLoads: 0,
     changes: 0, loadedOnlyInCatalog: ['gamma'], neverLoaded: [], loadNames: ['gamma'],
   },
   'session-syn-0004': {
     events: 6, turns: 1, catalogMessages: 1, catalogChars: 76,
-    loads: 0, userLoads: 0, failures: 0,
+    loads: 0, userLoads: 0, completed: 0, failures: 0, duplicates: 0, outsideCatalogLoads: 0,
     changes: 0, loadedOnlyInCatalog: [], neverLoaded: ['delta', 'epsilon'], loadNames: [],
   },
 }
@@ -87,7 +87,7 @@ test('数据目录来自 DSH_HOME，落在 .tmp 而不是真实 ~/.dsh', () => {
   assert.ok(fs.existsSync(path.join(HOME, 'skill-review')))
 })
 
-test('每个会话的十一个字段与写死的期望一致', () => {
+test('每个会话的十四个字段与写死的期望一致（全部 10 个 counts + 哈希变更 + 有效目录）', () => {
   const manifest = handle.indexer.getManifest()
   assert.equal(manifest.totals.sessions, ids.length)
   for (const id of ids) {
@@ -102,22 +102,21 @@ test('每个会话的十一个字段与写死的期望一致', () => {
       catalogChars: record.counts.catalogChars,
       loads: record.counts.loads,
       userLoads: record.counts.userLoads,
+      completed: record.counts.completed,
       failures: record.counts.failures,
+      duplicates: record.counts.duplicates,
+      outsideCatalogLoads: record.counts.outsideCatalogLoads,
     }
     for (const [field, value] of Object.entries(counts)) {
       assert.equal(value, want[field], `${id} 的 ${field}`)
     }
 
-    const changes = []
-    for (let i = 1; i < record.catalogs.length; i += 1) changes.push(i)
-    assert.equal(changes.length, want.changes, `${id} 的 changes.length`)
+    assert.equal(republishCount(record.catalogs), want.changes, `${id} 的目录哈希变化数`)
 
     const loaded = new Set([...record.loads.map(row => row.name), ...record.invocations.map(row => row.name)])
-    const lastEntries = record.catalogs.length > 0
-      ? record.catalogs[record.catalogs.length - 1].entries.map(entry => entry.name)
-      : []
-    assert.deepEqual(lastEntries.filter(name => loaded.has(name)), want.loadedOnlyInCatalog, `${id} 的 loadedOnlyInCatalog`)
-    assert.deepEqual(lastEntries.filter(name => !loaded.has(name)), want.neverLoaded, `${id} 的 neverLoaded`)
+    const effectiveEntries = effectiveCatalogEntries(record.catalogs)?.entries.map(entry => entry.name) ?? []
+    assert.deepEqual(effectiveEntries.filter(name => loaded.has(name)), want.loadedOnlyInCatalog, `${id} 的 loadedOnlyInCatalog`)
+    assert.deepEqual(effectiveEntries.filter(name => !loaded.has(name)), want.neverLoaded, `${id} 的 neverLoaded`)
     assert.deepEqual([...loaded].sort(), [...want.loadNames].sort(), `${id} 的 loadNames`)
   }
 })

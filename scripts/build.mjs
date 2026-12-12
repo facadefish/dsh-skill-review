@@ -110,6 +110,31 @@ execFileSync(process.execPath, [tscJs, '-p', path.join(ROOT, 'tsconfig.types.jso
   stdio: 'inherit',
 })
 
+// Rewrite relative `.ts` / `.tsx` specifiers in emitted `.d.ts` files to `.js`
+// so external TypeScript consumers never fail with TS5097.
+function rewriteDtsSpecifiers(dir) {
+  let count = 0
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, ent.name)
+    if (ent.isDirectory()) {
+      count += rewriteDtsSpecifiers(full)
+      continue
+    }
+    if (!ent.name.endsWith('.d.ts')) continue
+    const before = fs.readFileSync(full, 'utf8')
+    const after = before
+      .replace(/(from\s+['"]\.[^'"]+?)\.tsx?(['"])/g, '$1.js$2')
+      .replace(/(import\(\s*['"]\.[^'"]+?)\.tsx?(['"]\s*\))/g, '$1.js$2')
+    if (after !== before) {
+      fs.writeFileSync(full, after, 'utf8')
+      count += 1
+    }
+  }
+  return count
+}
+const rewritten = rewriteDtsSpecifiers(path.join(LIB, 'types'))
+console.log(`  normalized .d.ts specifiers in ${rewritten} declaration files`)
+
 const outputs = ['index.js', 'worker-decode.js', 'core.js', 'schema.js', 'cli.js', 'client.js']
 for (const file of outputs) {
   const size = fs.statSync(path.join(LIB, file)).size

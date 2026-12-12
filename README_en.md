@@ -12,11 +12,10 @@ The core stays 100% factual (zero black-box scoring, zero LLM calls, read-only s
 
 - **RFC 8878 Structural Zstd Decoder + Parallel Workers**: parses frame and block headers structurally (immune to embedded `28 b5 2f fd` magic bytes inside payloads, recovers torn final frames) with single-context streaming decompression. Indexes 835 real sessions (~340 MB compressed) in ~4.4s; incremental refreshes complete in <200ms.
 - **Zero-dependency Node 24 `node:sqlite` Index**: WAL mode, `PRAGMA application_id` / `user_version` disposable derived schema, FTS5 full-text search, no 400-session cap, instant restart boot.
-- **Four Native DSH Host Surfaces** (`@deepseek-ai/dsh-client-ui-primitives` + `--dsw-*` tokens):
+- **Three Native DSH Host Surfaces** (`@deepseek-ai/dsh-client-ui-primitives` + verified `--dsw-*` tokens):
   - **Full Precision Telemetry Workbench** (`main` + `sidebar.panellist`): 7 drill-down views, SVG weekly bar & turn/skill swimlane charts, virtualized 5,000+ row tables, `⌘K` Quick Jump, bilingual zh/en localization.
   - **Live Right-Sidebar Companion** (`sidebar.right.pane.tab` + SSE `/stream`): real-time skill exposures, loads, failures, duplicates, and estimated tokens for the active conversation.
-  - **Session Panel Summary Card** (`conversation.session.panel.section`).
-  - **Native Plugin Settings Card** (`plugins.bundle.config`): toggle sidecar capture, auto-refresh, sidebar surfaces, and optional read-only Agent Tool live without restarting DSH.
+  - **Native Plugin Settings Card** (`plugins.bundle.config`): toggle sidecar capture, auto-refresh, sidebar tab, and optional read-only Agent Tool live without restarting DSH.
 - **Ecosystem Data Foundation & Standalone CLI**:
   - Typed Cordis Service (`ctx.provide('skillReview', ...)`) + harness-agnostic `./core` and `./schema` subpath exports.
   - Optional read-only Agent Tool `skill_review_facts` (off by default).

@@ -1,20 +1,21 @@
 # 隐私与鉴权
 
-插件读的是**本机会话日志**，这是隐私敏感数据。本页说明采集范围、落盘内容、鉴权矩阵与威胁模型；实现以 `src/lib/api.js` 的 `createAuthGate` 与 `src/lib/capture.js` 为准。
+插件读的是**本机会话日志**，这是隐私敏感数据。本页说明采集范围、落盘内容、鉴权矩阵与威胁模型；实现以 `src/host/api.ts` 的 `authorize()` 与 `src/host/capture.ts` 为准。
 
 ## 1. 采集范围
 
 | 数据 | 是否采集 | 说明 |
 | --- | --- | --- |
-| 会话事件 | 是 | `session/event` 的增量子集，追加到 `<dataDir>/events/` |
+| 会话事件 | 是 | `session/event` 的增量子集，追加到 `<dataDir>/capture/<id>.jsonl` |
 | 技能目录文本 | 是（截断） | 用于计算目录哈希与 `catalogChars` |
 | 技能调用参数 | 是（截断） | 用于显示加载了什么、字符数 |
-| 用户消息 | 是（截断 400 字） | 触发实例记 `trigger.userSeq`，并把**截断到 400 字**的前一条用户消息存进实例快照（`moment.userText`），实例页据此显示「前一条用户消息」；不保存完整对话 |
+| 用户消息 | 是（截断 400 字） | 触发实例记 `trigger.userSeq`，并把**截断到 400 字**的前一条用户消息存进 `<dataDir>/index.sqlite` 的实例快照（`moment.userText`），不保存完整对话 |
 | 文件路径（workspace 改动） | 仅文件名列表 | 只在安装插件之后的新会话可得 |
-| 模型回复正文 | 是（截断 400 / 240 字） | 实例快照里的 `moment.assistantText`（400 字）与 `impact.assistantExcerpt`（240 字）会随 `sessions/<id>.json` 落盘，实例页显示「前一条助手文本」与后续反应；不保存完整回复 |
+| 模型回复正文 | 是（截断 400 / 240 字） | 实例快照里的 `moment.assistantText`（400 字）与 `impact.assistantExcerpt`（240 字）随 `<dataDir>/index.sqlite` 落盘，不保存完整回复 |
+| 导出报告（`/report`、`/export`） | 默认脱敏 | `/report?format=md|json|html` 与默认 `/export` 均递归脱敏盘符路径、家目录路径与会话 UUID；原始未脱敏导出需显式传 `/export?raw=1` |
 | 网络请求 | 否 | 插件不发起任何外部请求 |
 
-所有存储都在 `<dshHome>/skill-review/` 下；除用户主动运行 `node scan-skills.mjs` 外，数据不会离开本机（插件不调用任何模型、不发起外部请求）。
+所有存储都在 `<dshHome>/skill-review/` 下；数据不会离开本机（插件不调用任何模型、不发起外部请求）。
 
 ## 2. 鉴权矩阵
 
@@ -24,12 +25,12 @@
 | --- | --- |
 | `OPTIONS` | 放行（预检） |
 | `Origin` 存在且与宿主 origin 不一致 | `403 forbidden` |
-| `Origin` 存在但宿主取不到 origin | `403 forbidden` |
+| `Origin` 存在但宿主 `getOrigin()` 缺失或抛错（默认 `http.trustForwardedOrigin = false`） | `403 forbidden`（失败关闭） |
 | `Sec-Fetch-Site: cross-site` | `403 forbidden` |
 | token 模式关闭 | 放行 |
 | token 模式开启，缺 `Authorization` / 格式不是 `Bearer <token>` | `401 unauthorized` |
 | token 模式开启，token 不匹配 | `401 unauthorized` |
-| token 文件读不到或创建失败 | `503 auth_unavailable` |
+| token 文件读不到或创建失败 | `503 auth_unavailable`（响应体不回显绝对路径） |
 | 同源、同站、无 `Origin` 的本地请求 | 放行 |
 
 token 模式默认关闭。开启后：
