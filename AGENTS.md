@@ -6,7 +6,7 @@
 
 - 公开开源单包插件 + 独立 CLI：根 `package.json` 是公开清单，源码在 `src/`（严格 TypeScript + TSX），`npm run build`（`esbuild` + `tsc`）产出预构建产物 `lib/` 与 `.d.ts`，`tests/` 是验证套件，`locale/` 是宿主插件目录元数据，`docs/` 是文档与历史基线。
 - 面向 DSH `0.2.2` & `0.2.3`（Node ≥ 24.9），无任何外部运行时依赖（使用 Node 24 原生 `node:sqlite` / `node:zlib` / `node:worker_threads`）。
-- 宿主通过 `link:` 指向仓库根（先跑 `npm run build`），或通过 npm / GitHub Release 预构建 `.tgz` / `dshmarket` 安装。
+- 宿主通过 `link:` 指向仓库根（先跑 `npm run build`），或通过 GitHub Release 预构建 `.tgz` / `dshmarket` 安装。
 
 ## 必须先跑的
 
