@@ -13,8 +13,11 @@
 | [specs/2026-11-12-dsh-skill-review-implementation.md](specs/2026-11-12-dsh-skill-review-implementation.md) | 冻结 | 施工稿；哈希同上 |
 | [specs/2026-11-20-visual-redesign-pinboard-chronicle-v8.md](specs/2026-11-20-visual-redesign-pinboard-chronicle-v8.md) | 现行 | 方案八视觉改造的实施记录与六视图截图说明 |
 | [specs/assets/](specs/assets/) | 现行 | 上面那份视觉记录的截图（WebP） |
+| [images/](images/) | 现行 | README 首屏与下钻视图截图（取自上面视觉基线，深色） |
+| [social/](social/) | 现行 | 社交预览图 1280×640；GitHub 只能手动上传，无 API |
 | [superpowers/specs/2026-11-25-observer-facts-design.md](superpowers/specs/2026-11-25-observer-facts-design.md) | 现行 | 0.3.0「克制观察器」的设计依据 |
 | [archive/2026-11-25-observer-facts-plan.md](archive/2026-11-25-observer-facts-plan.md) | 历史 | 已执行完毕的 0.3.0 施工计划，只作追溯；决策看 `decisions/` |
+| [storefront/baseline-2026-12-14.json](storefront/baseline-2026-12-14.json) | 历史 | 门面审计基线（92.5/100）；四周后复测只对比 `total` 与 `metrics` |
 | [explainer.html](explainer.html) | 历史 | 0.1.0 的图文说明书，页首有横幅说明它已过时 |
 | `design/` | 本地原型 | 早期界面原型（未跟踪、已 gitignore），**不参与运行**，不随仓库发布 |
 
