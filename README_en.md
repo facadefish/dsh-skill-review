@@ -31,7 +31,7 @@ Open **Plugins → Add Plugin** (or `dshmarket`), search `dsh-skill-review`, ins
 
 ```bash
 # Install the prebuilt GitHub Release tarball:
-dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/download/v1.0.0/dsh-skill-review-1.0.0.tgz
+dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/download/v1.0.1/dsh-skill-review-1.0.1.tgz
 ```
 
 ### Standalone CLI
@@ -39,7 +39,7 @@ dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/rele
 Install the CLI from the release tarball:
 
 ```bash
-npm install -g ./dsh-skill-review-1.0.0.tgz
+npm install -g ./dsh-skill-review-1.0.1.tgz
 dsh-skill-review scan --json
 dsh-skill-review audit --format md --out report.md
 dsh-skill-review audit --format html --locale en --out report.html

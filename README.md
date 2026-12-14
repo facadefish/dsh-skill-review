@@ -36,7 +36,7 @@ MIT · Node ≥ 24.9 · DSH 0.2.2 & 0.2.3 · GitHub Release / dshmarket
 
 ```bash
 # 安装 GitHub Release 预构建包（免构建脚本授权）
-dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/download/v1.0.0/dsh-skill-review-1.0.0.tgz
+dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/download/v1.0.1/dsh-skill-review-1.0.1.tgz
 
 # 本地源码开发直连（先 npm run build）
 dsh plugin --profile web add link:<本仓库绝对路径>
@@ -47,7 +47,7 @@ dsh plugin --profile web add link:<本仓库绝对路径>
 从 Release 下载 tarball 后全局安装：
 
 ```bash
-npm install -g ./dsh-skill-review-1.0.0.tgz
+npm install -g ./dsh-skill-review-1.0.1.tgz
 dsh-skill-review scan --json
 dsh-skill-review audit --format md --out report.md
 dsh-skill-review audit --format html --locale en --out report.html
