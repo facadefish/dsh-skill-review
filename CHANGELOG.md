@@ -2,6 +2,17 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，版本号遵循语义化版本。
 
+## [1.0.1] - 2026-12-14
+
+### Fixed
+
+- **DSH host admission for the custom HTTP route**: `src/host/api.ts` now calls `connection.requestRejection(req)` before routing. A host `403` (untrusted Host/Origin) is unconditional; a host `401` blocks browser-marked requests without a DSH host session, while local CLI calls and an explicit plugin Bearer token remain usable on DSH 0.2.2. Fail-closed on admission errors.
+- `inject` now declares `connection`; the API receives the host service from `ctx.get('connection')`.
+
+### Tests
+
+- Added host-admission cases to `tests/unit-auth.test.mjs`: 403 unconditional, 401 browser vs CLI, token fallback, admission throw fail-closed.
+
 ## [1.0.0] - 2026-12-12
 
 ### Added

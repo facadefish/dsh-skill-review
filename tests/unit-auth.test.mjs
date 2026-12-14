@@ -49,6 +49,53 @@ test('默认模式：坏 Origin 403、跨站 403、无 Origin 放行、同源放
   assert.equal(sameSite.status, 200)
 })
 
+test('DSH 宿主准入：403 一律拒绝；401 只拦浏览器标记，本地 CLI 与 Bearer 兜底放行', async () => {
+  const forbidden = await boot({
+    root: path.join(TMP, 'host-403'),
+    options: { connection: { requestRejection: () => 403 } },
+  })
+  const blocked = await get(forbidden.handle)
+  assert.equal(blocked.status, 403, '宿主 403 必须无条件拒绝，即使 curl 没有浏览器头')
+  assert.equal(blocked.json.error.code, 'forbidden')
+
+  const unauthenticated = await boot({
+    root: path.join(TMP, 'host-401'),
+    options: { connection: { requestRejection: () => 401 } },
+  })
+  const cli = await get(unauthenticated.handle)
+  assert.equal(cli.status, 200, '无浏览器标记的本地 CLI 仍走插件自己的 Origin/Bearer 规则')
+  const browser = await get(unauthenticated.handle, { origin: 'http://127.0.0.1:3080' })
+  assert.equal(browser.status, 401, '浏览器同源请求没有宿主会话 cookie 时必须 401')
+  assert.equal(browser.json.error.code, 'unauthorized')
+  const cookieOnly = await get(unauthenticated.handle, { cookie: 'dsh_session=stale' })
+  assert.equal(cookieOnly.status, 401, '只有 cookie 的浏览器请求同样必须 401')
+
+  const tokenHost = await boot({
+    root: path.join(TMP, 'host-401-token'),
+    options: {
+      connection: { requestRejection: () => 401 },
+      config: { http: { requireToken: true, token: '{{SECRET_a1b2c3d4}}' } },
+    },
+  })
+  const tokenOk = await get(tokenHost.handle, {
+    origin: 'http://127.0.0.1:3080',
+    authorization: 'Bearer {{SECRET_a1b2c3d4}}',
+  })
+  assert.equal(tokenOk.status, 200, '显式插件 Bearer token 在 0.2.2 上作为宿主会话的兜底')
+  const tokenBad = await get(tokenHost.handle, {
+    origin: 'http://127.0.0.1:3080',
+    authorization: 'Bearer nope',
+  })
+  assert.equal(tokenBad.status, 401)
+
+  const gateThrows = await boot({
+    root: path.join(TMP, 'host-throws'),
+    options: { connection: { requestRejection: () => { throw new Error('host down') } } },
+  })
+  const failedClosed = await get(gateThrows.handle)
+  assert.equal(failedClosed.status, 403, '宿主准入层抛错必须失败关闭')
+})
+
 test('跨站检查先于路由：坏 Origin 打不存在的路径也是 403，不泄漏 404', async () => {
   const host = await boot({ root: path.join(TMP, 'route') })
   const res = await call(host.handle, {

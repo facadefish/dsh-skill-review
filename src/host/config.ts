@@ -5,7 +5,7 @@ import { INDEX_SCHEMA_VERSION } from '../schema/telemetry.ts'
 declare const __PLUGIN_VERSION__: string | undefined
 
 export const PLUGIN_ID = 'dsh-skill-review'
-export const PLUGIN_VERSION = typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '1.0.0'
+export const PLUGIN_VERSION = typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '1.0.1'
 export const SCHEMA_VERSION = INDEX_SCHEMA_VERSION
 export const LEGACY_DATA_DIR_NAME = 'skill-insight'
 export const DATA_DIR_NAME = 'skill-review'

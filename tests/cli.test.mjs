@@ -15,7 +15,7 @@ const TMP = path.resolve('.tmp', 'cli-test')
 
 test('CLI --version 与 --help 正常输出', () => {
   const ver = execFileSync(process.execPath, [CLI, '--version'], { encoding: 'utf8' }).trim()
-  assert.equal(ver, '1.0.0')
+  assert.equal(ver, '1.0.1')
   const help = execFileSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' })
   assert.ok(help.includes('dsh-skill-review scan'))
   assert.ok(help.includes('dsh-skill-review audit'))

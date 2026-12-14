@@ -206,7 +206,7 @@ export function MainWorkspace(props: {
 
   const topActive =
     route.view === 'skill' ? 'skills' : route.view === 'session' || route.view === 'instance' ? 'sessions' : route.view
-  const versionLabel = typeof __PLUGIN_VERSION__ === 'string' ? `v${__PLUGIN_VERSION__}` : 'v1.0.0'
+  const versionLabel = typeof __PLUGIN_VERSION__ === 'string' ? `v${__PLUGIN_VERSION__}` : 'v1.0.1'
 
   return (
     <div className="dsr-root">

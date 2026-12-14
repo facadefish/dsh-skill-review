@@ -8,7 +8,7 @@ const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.ur
 
 test('插件身份与默认值', () => {
   assert.equal(PLUGIN_ID, 'dsh-skill-review')
-  assert.equal(PLUGIN_VERSION, '1.0.0')
+  assert.equal(PLUGIN_VERSION, '1.0.1')
   assert.equal(SCHEMA_VERSION, 6)
   assert.equal(DEFAULTS.capture.enabled, true)
   assert.equal('ai' in DEFAULTS, false)
@@ -101,8 +101,8 @@ test('layout 包含 SQLite 索引库与采集目录', () => {
   assert.equal(lay.token, path.join(dataDir, 'token'))
 })
 
-test('1.0.0 公开包清单与 DSH 0.2.2 / 0.2.3 兼容声明', () => {
-  assert.equal(pkg.version, '1.0.0')
+test('1.0.1 公开包清单与 DSH 0.2.2 / 0.2.3 兼容声明', () => {
+  assert.equal(pkg.version, '1.0.1')
   assert.equal(pkg.private, undefined)
   assert.equal(pkg.publishConfig?.access, 'public')
   assert.equal(pkg.dsh?.manifestVersion, 1)

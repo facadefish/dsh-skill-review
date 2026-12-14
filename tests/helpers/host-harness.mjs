@@ -65,7 +65,7 @@ export function writeSessionLog(file, sessionId = SESSION_ID) {
   fs.writeFileSync(file, Buffer.concat([frame(first), frame(second)]))
 }
 
-export function makeCtx({ skills = null, tokenMeter = null, clientModules = null, origin = 'http://127.0.0.1:3080' } = {}) {
+export function makeCtx({ skills = null, tokenMeter = null, clientModules = null, connection = null, origin = 'http://127.0.0.1:3080' } = {}) {
   const listeners = new Map()
   const registered = []
   const effects = []
@@ -80,7 +80,7 @@ export function makeCtx({ skills = null, tokenMeter = null, clientModules = null
   }
   const ctx = {
     logger,
-    get: (service) => ({ skills, tokenMeter, clientModules })[service] ?? null,
+    get: (service) => ({ skills, tokenMeter, clientModules, connection })[service] ?? null,
     on: (event, listener) => {
       const bucket = listeners.get(event) ?? []
       bucket.push(listener)

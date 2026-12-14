@@ -66,7 +66,7 @@ function scanDirectory(sessionsRoot: string, maxSessions = 5000) {
 }
 
 function printHelp() {
-  const ver = typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '1.0.0'
+  const ver = typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '1.0.1'
   console.log(`dsh-skill-review v${ver} — Local-first DSH skill telemetry CLI
 
 Usage:
@@ -83,7 +83,7 @@ export function runCli(argv: string[] = process.argv.slice(2)): number {
     return 0
   }
   if (argv.includes('--version') || argv.includes('-v')) {
-    console.log(typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '1.0.0')
+    console.log(typeof __PLUGIN_VERSION__ === 'string' ? __PLUGIN_VERSION__ : '1.0.1')
     return 0
   }
 
