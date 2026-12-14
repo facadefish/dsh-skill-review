@@ -48,13 +48,20 @@ dsh-skill-review compare --split-at 2026-11-20 --json
 dsh-skill-review prompt --kind untriggered --locale en
 ```
 
+## Privacy & Security Boundary
+
+- **DSH host admission**: every HTTP route calls `connection.requestRejection(req)` first. A host `403` is unconditional; browser requests without a DSH host session get `401`; local CLI calls and an explicit Bearer token remain usable on DSH 0.2.2.
+- **Cross-site guard**: a mismatched `Origin` or `Sec-Fetch-Site: cross-site` is rejected with `403` before routing.
+- **Optional Bearer token**: `http.requireToken` enables a lazily generated 256-bit token (`0600` file under `<dshHome>/skill-review/token`). The bundled UI stores a pasted token only in the current tab's `sessionStorage` and sends it as `Authorization: Bearer` for REST, SSE and report downloads.
+- See [docs/privacy-and-auth.md](docs/privacy-and-auth.md) for the full threat model.
+
 ## Development & Verification
 
 ```bash
 npm install
 npm run typecheck
 npm run build
-npm run test:ci      # typecheck + build + 145 tests + pack:check
+npm run test:ci      # typecheck + build + 146 tests + pack:check
 npm run benchmark    # read-only benchmark on local ~/.dsh/sessions
 ```
 

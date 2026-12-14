@@ -1,6 +1,6 @@
 # 隐私与鉴权
 
-插件读的是**本机会话日志**，这是隐私敏感数据。本页说明采集范围、落盘内容、鉴权矩阵与威胁模型；实现以 `src/host/api.ts` 的 `authorize()` 与 `src/host/capture.ts` 为准。
+插件读的是**本机会话日志**，这是隐私敏感数据。本页说明采集范围、落盘内容、鉴权矩阵与威胁模型；实现以 `src/host/api.ts` 的 `enforceHostAdmission()` / `authorize()` 与 `src/host/capture.ts` 为准。
 
 ## 1. 采集范围
 
@@ -19,11 +19,16 @@
 
 ## 2. 鉴权矩阵
 
-请求进入 `handle()` 后、路由匹配之前先过 `authorize(req, method)`：
+请求进入 `handle()` 后、路由匹配之前依次过 `enforceHostAdmission(req, method)` 与 `authorize(req, method)`：
 
 | 条件 | 结果 |
 | --- | --- |
 | `OPTIONS` | 放行（预检） |
+| DSH `connection.requestRejection(req)` 返回 `403` | `403 forbidden`（宿主拒绝 Host/Origin，无条件生效） |
+| 宿主返回 `401`，且请求带浏览器标记（`Origin` / `Sec-Fetch-*` / `Cookie`） | `401 unauthorized`（浏览器没有 DSH 宿主会话） |
+| 宿主返回 `401`，但无浏览器标记（本地 CLI / 脚本） | 继续走插件自己的 Origin/Bearer 规则 |
+| 宿主返回 `401`，浏览器请求带有效插件 Bearer token（token 模式开启） | 放行（0.2.2 的显式兜底） |
+| 宿主准入层抛错 | `403 forbidden`（失败关闭） |
 | `Origin` 存在且与宿主 origin 不一致 | `403 forbidden` |
 | `Origin` 存在但宿主 `getOrigin()` 缺失或抛错（默认 `http.trustForwardedOrigin = false`） | `403 forbidden`（失败关闭） |
 | `Sec-Fetch-Site: cross-site` | `403 forbidden` |
@@ -39,17 +44,18 @@ token 模式默认关闭。开启后：
 - 比较用 `sha256` + `timingSafeEqual`，避免长度与短路泄露。
 - 403 发生在路由之前，因此**未知路径 + 坏 Origin 也是 403，而不是 404**。
 - 插件内置 UI 在收到 `401 unauthorized` 时会展示令牌解锁卡片：用户粘贴本机 token 后，前端仅保存在当前标签页 `sessionStorage`（不写入 URL 查询串），并通过 `Authorization: Bearer <token>` 请求全部 REST 接口、流式 SSE（`fetch` 流）与脱敏报告下载。
+- 宿主准入层（`connection.requestRejection`）在 DSH 0.2.2 只认浏览器会话 cookie，没有 Bearer 形态；因此浏览器请求必须带宿主会话，本地 CLI 与显式插件 token 仍可用。0.2.3 起可迁移到原生路由鉴权并声明 `auth: "required"`。
 
 ## 3. 威胁模型
 
 **假设**：本机用户完全可信；局域网与浏览器里的其它站点不可信。
 
-| 攻击者 | Origin 检查 | token 模式 | 结论 |
-| --- | --- | --- | --- |
-| 恶意网页（浏览器内） | 挡住（403） | 挡住（无 token） | 有效 |
-| 局域网其它机器 | 取决于绑定地址 | 挡住（无 token） | 应只绑回环 |
-| 同用户本地进程 | 不适用（可伪造/无 Origin） | 不挡（可读 token 文件） | **挡不住，也不打算挡** |
-| 其它用户的本机进程 | 由文件系统权限决定 | 由文件系统权限决定 | 依赖 OS 账户隔离 |
+| 攻击者 | 宿主准入层 | Origin 检查 | token 模式 | 结论 |
+| --- | --- | --- | --- | --- |
+| 恶意网页（浏览器内） | 挡住（401/403） | 挡住（403） | 挡住（无 token） | 有效 |
+| 局域网其它机器 | 挡住（403） | 取决于绑定地址 | 挡住（无 token） | 应只绑回环 |
+| 同用户本地进程 | 不适用（可伪造/无浏览器标记） | 不适用 | 不挡（可读 token 文件） | **挡不住，也不打算挡** |
+| 其它用户的本机进程 | 由文件系统权限决定 | 由文件系统权限决定 | 由文件系统权限决定 | 依赖 OS 账户隔离 |
 
 **必须说清楚**：token 模式是提高门槛，不是沙箱。能读 `<dshHome>/skill-review/token` 的进程本来就能直接读会话日志。
 

@@ -1,5 +1,5 @@
 /**
- * dsh-skill-review v1.0.0 — DeepSeek Harness Host Plugin Entry.
+ * dsh-skill-review v1.0.1 — DeepSeek Harness Host Plugin Entry.
  *
  * Responsibilities:
  * 1. Normalize config + optional runtime overrides persisted in `<dataDir>/runtime-overrides.json`.
@@ -104,6 +104,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
   const skillsService = ctx?.get?.('skills') ?? null
   const tokenMeter = ctx?.get?.('tokenMeter') ?? null
   const clientModules = ctx?.get?.('clientModules') ?? null
+  const connectionRef: { current: any } = { current: ctx?.get?.('connection') ?? null }
   const workspaceChanges = ctx?.get?.('workspaceChanges') ?? null
   const toolsService = ctx?.get?.('tools') ?? ctx?.tools ?? null
 
@@ -219,6 +220,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     config,
     host,
     webServer: ctx?.webServer,
+    connection: () => connectionRef.current,
     clientModules,
     registryProvider: () => registry.latest,
     isAgentToolRegistered: () => disposeAgentTool !== null,
@@ -226,6 +228,18 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     logger,
   })
   apiRef = api
+
+  // `connection` is optional: DSH 0.2.2's web composition provides it, but a
+  // headless/test composition may not. Keep the plugin active either way and
+  // pick the service up as soon as Cordis exposes it.
+  if (typeof ctx?.inject === 'function') {
+    ctx.inject(['connection'], (connectionCtx: any) => {
+      connectionRef.current = connectionCtx?.connection ?? connectionCtx?.get?.('connection') ?? null
+      return () => {
+        connectionRef.current = null
+      }
+    })
+  }
 
   const offIndexChange = indexer.onChange(ev => {
     api.broadcastSse('indexed', ev)

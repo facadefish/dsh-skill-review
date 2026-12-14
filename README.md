@@ -79,6 +79,7 @@ dsh-skill-review prompt --kind untriggered --locale zh
 ## 隐私与安全边界
 
 - **会话日志严格只读**：索引器从不打开宿主会话写锁，写入口探针 `tests/guard-sessions.test.mjs` 证明对真实 `~/.dsh/sessions` 零写入。
+- **DSH 宿主准入**：HTTP 路由入口调用 `connection.requestRejection(req)`；宿主拒绝的 Host/Origin 无条件 `403`，浏览器请求没有宿主会话时 `401`，本地 CLI 与显式 Bearer token 保持可用。
 - **跨站拦截**：跨站 `Origin` 或 `Sec-Fetch-Site: cross-site` 在路由前直接 `403`。
 - **可选 Bearer Token**：开启 `http.requireToken` 后要求 256-bit Bearer token（懒生成 `0600` 权限文件于 `<dshHome>/skill-review/token`）；内置 UI 遇 `401` 时会自动弹出令牌解锁卡片，解锁后仅存当前标签页 `sessionStorage` 并通过 `Authorization: Bearer` 透传给全部 REST、流式 SSE 与报告下载请求。
 - 详细威胁模型见 [docs/privacy-and-auth.md](docs/privacy-and-auth.md)。
@@ -89,7 +90,7 @@ dsh-skill-review prompt --kind untriggered --locale zh
 npm install
 npm run typecheck    # TypeScript 严格检查
 npm run build        # esbuild 构建 lib/* + .d.ts
-npm run test:ci      # 完整门禁：typecheck + build + 145 用例 + pack:check
+npm run test:ci      # 完整门禁：typecheck + build + 146 用例 + pack:check
 npm run benchmark    # 在本机真实 ~/.dsh/sessions 上运行性能基准（只读）
 ```
 

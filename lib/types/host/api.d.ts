@@ -5,6 +5,10 @@ import type { createCapture } from './capture.js';
 import type { RegistrySnapshot } from './registry.js';
 export declare const API_PREFIX = "/api/dsh-skill-review";
 export declare function sendJson(res: any, status: number, value: unknown): string;
+export interface HostAdmission {
+    requestRejection?: (request: any) => number | undefined;
+}
+export type HostAdmissionSource = HostAdmission | (() => HostAdmission | null) | null;
 export interface CreateApiOptions {
     indexer: ReturnType<typeof createIndexer>;
     capture?: ReturnType<typeof createCapture> | null;
@@ -13,6 +17,7 @@ export interface CreateApiOptions {
     webServer?: {
         getOrigin?: () => string;
     } | null;
+    connection?: HostAdmissionSource;
     clientModules?: {
         rebuilt?: (id: string) => unknown;
     } | null;

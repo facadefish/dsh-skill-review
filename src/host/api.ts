@@ -1,11 +1,16 @@
 /**
  * Local-first HTTP + SSE API layer (`/api/dsh-skill-review/*`).
  *
- * Security boundary (identical 3-layer gate):
- *   1. Cross-origin `Origin` header -> 403
- *   2. `Sec-Fetch-Site: cross-site` -> 403
- *   3. Optional Bearer token mode (`http.requireToken`, 0600 lazy token file) -> 401
- * Auth always executes BEFORE routing so cross-site probes never see 400/404 shapes.
+ * Security boundary:
+ *   1. DSH host admission (`connection.requestRejection`) -> 403 for untrusted
+ *      Host/Origin, 401 when the host has no authenticated browser session
+ *   2. Cross-origin `Origin` header -> 403
+ *   3. `Sec-Fetch-Site: cross-site` -> 403
+ *   4. Optional Bearer token mode (`http.requireToken`, 0600 lazy token file) -> 401
+ * Host admission is enforced for every request; a host 401 is relaxed for
+ * non-browser local clients and for a valid plugin Bearer token so the documented
+ * CLI/script use keeps working on DSH 0.2.2. Auth always executes BEFORE routing
+ * so cross-site probes never see 400/404 shapes.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -117,12 +122,19 @@ function sameSecret(left: string, right: string): boolean {
   return timingSafeEqual(a, b)
 }
 
+export interface HostAdmission {
+  requestRejection?: (request: any) => number | undefined
+}
+
+export type HostAdmissionSource = HostAdmission | (() => HostAdmission | null) | null
+
 export interface CreateApiOptions {
   indexer: ReturnType<typeof createIndexer>
   capture?: ReturnType<typeof createCapture> | null
   config: PluginConfig
   host?: HostDescription | null
   webServer?: { getOrigin?: () => string } | null
+  connection?: HostAdmissionSource
   clientModules?: { rebuilt?: (id: string) => unknown } | null
   registryProvider?: () => RegistrySnapshot | null
   isAgentToolRegistered?: () => boolean
@@ -137,6 +149,7 @@ export function createApi(options: CreateApiOptions) {
     config,
     host = null,
     webServer = null,
+    connection: connectionSource = null,
     clientModules = null,
     registryProvider = () => null,
     isAgentToolRegistered = () => false,
@@ -202,6 +215,51 @@ export function createApi(options: CreateApiOptions) {
     if (!hostHeader) return null
     const proto = headerOf(req, 'x-forwarded-proto') || 'http'
     return `${proto}://${hostHeader}`
+  }
+
+  function browserOriginated(req: any): boolean {
+    return headerOf(req, 'origin') !== null
+      || headerOf(req, 'sec-fetch-site') !== null
+      || headerOf(req, 'sec-fetch-mode') !== null
+      || headerOf(req, 'sec-fetch-dest') !== null
+      || headerOf(req, 'cookie') !== null
+  }
+
+  function hasValidBearer(req: any): boolean {
+    const auth = headerOf(req, 'authorization')
+    if (!auth || !auth.startsWith('Bearer ')) return false
+    const expected = resolveToken()
+    if (!expected) return false
+    const candidate = auth.slice('Bearer '.length).trim()
+    return Boolean(candidate) && sameSecret(candidate, expected)
+  }
+
+  /** Ask the DSH host's Connection service; never trust a route outside it. */
+  function hostRejection(req: any): number | undefined {
+    const connection = typeof connectionSource === 'function' ? connectionSource() : connectionSource
+    const gate = connection?.requestRejection
+    if (typeof gate !== 'function') return undefined
+    try {
+      const result = gate.call(connection, req)
+      return typeof result === 'number' ? result : undefined
+    } catch (err: any) {
+      logger?.warn?.(`dsh-skill-review: connection.requestRejection failed: ${err?.message ?? err}`)
+      return 403
+    }
+  }
+
+  function enforceHostAdmission(req: any, method: string): void {
+    if (method === 'OPTIONS') return
+    const rejection = hostRejection(req)
+    if (rejection === undefined) return
+    if (rejection === 403) throw new ApiError(403, 'forbidden', 'DSH 宿主拒绝了该请求')
+    if (rejection !== 401) throw new ApiError(403, 'forbidden', 'DSH 宿主拒绝了该请求')
+    // 0.2.2 has no Bearer-based host session. Keep documented CLI/script calls
+    // (no browser markers) and an explicit plugin token working; browsers must
+    // carry the host's own session cookie.
+    if (!browserOriginated(req)) return
+    if (config?.http?.requireToken && hasValidBearer(req)) return
+    throw new ApiError(401, 'unauthorized', 'DSH 宿主会话未认证')
   }
 
   function authorize(req: any, method: string): void {
@@ -469,6 +527,7 @@ export function createApi(options: CreateApiOptions) {
   async function handle(req: any, res: any) {
     try {
       const method = String(req?.method ?? 'GET').toUpperCase()
+      enforceHostAdmission(req, method)
       authorize(req, method)
       const { pathname, query } = routeFor(req)
       if (method === 'GET' && pathname === '/stream') {

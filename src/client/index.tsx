@@ -1,5 +1,5 @@
 /**
- * dsh-skill-review v1.0.0 — DSH Web/Desktop Client Entry.
+ * dsh-skill-review v1.0.1 — DSH Web/Desktop Client Entry.
  *
  * Registers 3 verified DSH 0.2.2 / 0.2.3 host surfaces:
  *   1. `main` + `sidebar.panellist` — Precision Telemetry Workbench
