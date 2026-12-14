@@ -1,0 +1,258 @@
+{
+  "tool": "repo-storefront",
+  "purpose": "门面基线快照：四周后用同一条命令复测，只对比 total 与 metrics。",
+  "collectedAt": "2026-12-14T08:18:56.606Z",
+  "repo": {
+    "name": "dsh-skill-review",
+    "fullName": "facadefish/dsh-skill-review",
+    "description": "Local-first skill telemetry for DeepSeek Harness (DSH): which skills load, fail or duplicate, drillable to a single usage instance, plus a standalone CLI.",
+    "topics": [
+      "agent-skills",
+      "cli",
+      "deepseek-harness",
+      "developer-tools",
+      "dsh",
+      "dsh-plugin",
+      "local-first",
+      "observability",
+      "skill-usage",
+      "sqlite",
+      "telemetry",
+      "typescript"
+    ],
+    "homepage": "https://github.com/facadefish/dsh-skill-review/releases/latest",
+    "license": "MIT",
+    "archived": false
+  },
+  "release": "v1.0.1",
+  "hasCi": true,
+  "metrics": {
+    "stars": 0,
+    "forks": 0,
+    "watchers": 0,
+    "openIssues": 0
+  },
+  "total": 92.5,
+  "grade": "A",
+  "categories": [
+    {
+      "key": "metadata",
+      "label": "元数据",
+      "weight": 20,
+      "earned": 20,
+      "score": 100
+    },
+    {
+      "key": "firstScreen",
+      "label": "首屏",
+      "weight": 20,
+      "earned": 20,
+      "score": 100
+    },
+    {
+      "key": "evidence",
+      "label": "证据与素材",
+      "weight": 15,
+      "earned": 7.5,
+      "score": 50
+    },
+    {
+      "key": "docs",
+      "label": "文档与双语",
+      "weight": 15,
+      "earned": 15,
+      "score": 100
+    },
+    {
+      "key": "distribution",
+      "label": "分发与可达性",
+      "weight": 10,
+      "earned": 10,
+      "score": 100
+    },
+    {
+      "key": "measurable",
+      "label": "可测量性",
+      "weight": 10,
+      "earned": 10,
+      "score": 100
+    },
+    {
+      "key": "hygiene",
+      "label": "卫生与合规",
+      "weight": 10,
+      "earned": 10,
+      "score": 100
+    }
+  ],
+  "checks": [
+    {
+      "id": "desc-length",
+      "category": "metadata",
+      "weight": 5,
+      "verdict": "pass",
+      "title": "仓库描述长度落在搜索摘要友好区间"
+    },
+    {
+      "id": "topics-count",
+      "category": "metadata",
+      "weight": 6,
+      "verdict": "pass",
+      "title": "topics 覆盖 8–20 个"
+    },
+    {
+      "id": "desc-topic-match",
+      "category": "metadata",
+      "weight": 3,
+      "verdict": "pass",
+      "title": "描述与 topics 共享具体类别词"
+    },
+    {
+      "id": "homepage-or-release",
+      "category": "metadata",
+      "weight": 3,
+      "verdict": "pass",
+      "title": "有主页或正式 Release 作为落地页"
+    },
+    {
+      "id": "license-recognized",
+      "category": "metadata",
+      "weight": 3,
+      "verdict": "pass",
+      "title": "许可证被 GitHub 识别"
+    },
+    {
+      "id": "first-screen-image",
+      "category": "firstScreen",
+      "weight": 5,
+      "verdict": "pass",
+      "title": "首屏 15 行内出现视觉素材"
+    },
+    {
+      "id": "first-screen-badges",
+      "category": "firstScreen",
+      "weight": 5,
+      "verdict": "pass",
+      "title": "首屏有 3 枚以上徽章"
+    },
+    {
+      "id": "first-screen-pitch",
+      "category": "firstScreen",
+      "weight": 5,
+      "verdict": "pass",
+      "title": "首段是一句能独立成立的定位句"
+    },
+    {
+      "id": "first-screen-toc",
+      "category": "firstScreen",
+      "weight": 5,
+      "verdict": "pass",
+      "title": "有目录且锚点可跳"
+    },
+    {
+      "id": "evidence-images",
+      "category": "evidence",
+      "weight": 5,
+      "verdict": "pass",
+      "title": "至少 2 张带 alt 的真实截图"
+    },
+    {
+      "id": "evidence-social-preview",
+      "category": "evidence",
+      "weight": 5,
+      "verdict": "fail",
+      "title": "设置了自定义社交预览图"
+    },
+    {
+      "id": "evidence-demo",
+      "category": "evidence",
+      "weight": 5,
+      "verdict": "warn",
+      "title": "有可动的演示（GIF/视频/终端录制）"
+    },
+    {
+      "id": "docs-bilingual",
+      "category": "docs",
+      "weight": 5,
+      "verdict": "pass",
+      "title": "有英文版（非中文读者能读）"
+    },
+    {
+      "id": "docs-faq",
+      "category": "docs",
+      "weight": 5,
+      "verdict": "pass",
+      "title": "有 FAQ（≥3 个真实疑问）"
+    },
+    {
+      "id": "docs-quickstart",
+      "category": "docs",
+      "weight": 5,
+      "verdict": "pass",
+      "title": "有可直接复制的安装/上手命令"
+    },
+    {
+      "id": "dist-release",
+      "category": "distribution",
+      "weight": 4,
+      "verdict": "pass",
+      "title": "有正式 Release"
+    },
+    {
+      "id": "dist-topics-language",
+      "category": "distribution",
+      "weight": 3,
+      "verdict": "pass",
+      "title": "topics 里标了语言/生态"
+    },
+    {
+      "id": "dist-channels",
+      "category": "distribution",
+      "weight": 3,
+      "verdict": "pass",
+      "title": "README 里给出分发/渠道说明或安装渠道"
+    },
+    {
+      "id": "measure-baseline",
+      "category": "measurable",
+      "weight": 4,
+      "verdict": "pass",
+      "title": "有可对比的基线数据"
+    },
+    {
+      "id": "measure-star-history",
+      "category": "measurable",
+      "weight": 3,
+      "verdict": "pass",
+      "title": "有 Star History / 增长曲线位"
+    },
+    {
+      "id": "measure-ci",
+      "category": "measurable",
+      "weight": 3,
+      "verdict": "pass",
+      "title": "有 CI 或自动化检查"
+    },
+    {
+      "id": "hygiene-secrets",
+      "category": "hygiene",
+      "weight": 4,
+      "verdict": "pass",
+      "title": "README 无本机路径/密钥泄漏"
+    },
+    {
+      "id": "hygiene-limitations",
+      "category": "hygiene",
+      "weight": 3,
+      "verdict": "pass",
+      "title": "写明已知限制"
+    },
+    {
+      "id": "hygiene-license-match",
+      "category": "hygiene",
+      "weight": 3,
+      "verdict": "pass",
+      "title": "LICENSE 与 package.json/元数据一致"
+    }
+  ]
+}
