@@ -18,7 +18,7 @@
   <img alt="release" src="https://img.shields.io/github/v/release/facadefish/dsh-skill-review?color=success">
   <img alt="ci" src="https://github.com/facadefish/dsh-skill-review/actions/workflows/ci.yml/badge.svg">
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D24.9-339933?logo=node.js&logoColor=white">
-  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.2%20%7C%200.2.3-4a6cf7">
+  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.2%20%7C%200.2.3%20%7C%200.3-4a6cf7">
   <img alt="tests" src="https://img.shields.io/badge/tests-146-blue">
 </p>
 
@@ -68,7 +68,7 @@ DSH 的技能是「按需加载」的：目录先注入上下文，模型再决�
 
 ## 快速开始
 
-**要求**：Node ≥ 24.9（用到原生 `node:sqlite` / `node:zlib` / `node:worker_threads`），DSH `0.2.2` 或 `0.2.3`。不需要联网，不需要任何 API Key。
+**要求**：Node ≥ 24.9（用到原生 `node:sqlite` / `node:zlib` / `node:worker_threads`），DSH `0.2.2`、`0.2.3` 或 `0.3.x`。不需要联网，不需要任何 API Key。
 
 ### 1. 在 DSH Web / Desktop 里安装（推荐）
 
@@ -177,14 +177,14 @@ Open Skill Telemetry Schema v1   曝光 catalog · 加载 load · 实例 instanc
 不会丢，但索引会重建。`INDEX_SCHEMA_VERSION` 变化时旧库视为不可读，下次刷新从会话日志全量重建；日志本身没被动过。
 
 **装完没看到界面？**
-先确认 DSH 版本在 `0.2.2`–`0.2.3` 范围内、bundle 已启用，然后重启宿主；仍不行就看 `GET /api/dsh-skill-review/status` 的返回。
+先确认 DSH 版本在 `0.2.2`–`0.3.x` 范围内、bundle 已启用，然后重启宿主；仍不行就看 `GET /api/dsh-skill-review/status` 的返回。
 
 <a id="limits"></a>
 
 ## 已知限制
 
 - **只覆盖本机**：观测对象是本机的 DSH 会话日志，没有多机聚合、没有远端上报（这是设计选择，不是待办）。
-- **宿主版本窄**：只支持 DSH `0.2.2` 与 `0.2.3`（`engines.dsh` 为 `>=0.2.2-rc.1 <0.3.0`），`0.2.1` 及更早不再兼容。
+- **宿主版本窄**：支持 DSH `0.2.2`、`0.2.3` 与 `0.3.x`（`engines.dsh` 为 `>=0.2.2-rc.1 <0.4.0-0`），`0.2.1` 及更早不再兼容。
 - **macOS 未进 CI**：CI 矩阵是 `ubuntu-latest` + `windows-latest` × Node 24；macOS 预期可用（POSIX 路径一致）但未在 CI 覆盖。
 - **索引不迁移**：schema 变更即全量重建，大语料首次索引有一次性成本（本机 835 份约 4.4 秒）。
 - **不做判断**：不打分、不排序「哪个技能更好」、不自动改配置、不调用模型总结。

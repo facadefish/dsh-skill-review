@@ -8,7 +8,7 @@ const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.ur
 
 test('插件身份与默认值', () => {
   assert.equal(PLUGIN_ID, 'dsh-skill-review')
-  assert.equal(PLUGIN_VERSION, '1.0.1')
+  assert.equal(PLUGIN_VERSION, '1.1.0')
   assert.equal(SCHEMA_VERSION, 6)
   assert.equal(DEFAULTS.capture.enabled, true)
   assert.equal('ai' in DEFAULTS, false)
@@ -101,13 +101,13 @@ test('layout 包含 SQLite 索引库与采集目录', () => {
   assert.equal(lay.token, path.join(dataDir, 'token'))
 })
 
-test('1.0.1 公开包清单与 DSH 0.2.2 / 0.2.3 兼容声明', () => {
-  assert.equal(pkg.version, '1.0.1')
+test('1.1.0 公开包清单与 DSH 0.2.2 / 0.2.3 / 0.3 兼容声明', () => {
+  assert.equal(pkg.version, '1.1.0')
   assert.equal(pkg.private, undefined)
   assert.equal(pkg.publishConfig?.access, 'public')
   assert.equal(pkg.dsh?.manifestVersion, 1)
   assert.equal(pkg.dsh?.compatibility?.dshReleases, undefined, '不声明宿主不读取的假字段 dshReleases')
-  assert.equal(pkg.engines.dsh, '>=0.2.2-rc.1 <0.3.0', 'engines.dsh 精确覆盖 0.2.2/0.2.3，不误覆盖未验证的 0.3.x')
+  assert.equal(pkg.engines.dsh, '>=0.2.2-rc.1 <0.4.0-0', 'engines.dsh 覆盖 0.2.2/0.2.3/0.3.x，不误覆盖未验证的 0.4.x')
   assert.deepEqual(pkg.dsh?.client?.inject, ['@deepseek-ai/dsh-client-ui-slots', '@deepseek-ai/dsh-client-locale'])
   assert.equal(pkg.exports['./icon'], './icon.svg')
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')

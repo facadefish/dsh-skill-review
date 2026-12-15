@@ -2,8 +2,9 @@
  * Local-first HTTP + SSE API layer (`/api/dsh-skill-review/*`).
  *
  * Security boundary:
- *   1. DSH host admission (`connection.requestRejection`) -> 403 for untrusted
- *      Host/Origin, 401 when the host has no authenticated browser session
+ *   1. DSH host admission (`connection.requestRejection` on 0.2.x,
+ *      `connection.admit` on 0.3+) -> 403 for untrusted Host/Origin,
+ *      401 when the host has no authenticated browser session
  *   2. Cross-origin `Origin` header -> 403
  *   3. `Sec-Fetch-Site: cross-site` -> 403
  *   4. Optional Bearer token mode (`http.requireToken`, 0600 lazy token file) -> 401
@@ -124,6 +125,7 @@ function sameSecret(left: string, right: string): boolean {
 
 export interface HostAdmission {
   requestRejection?: (request: any) => number | undefined
+  admit?: (request: any) => { peer?: unknown; rejection?: number } | null | undefined
 }
 
 export type HostAdmissionSource = HostAdmission | (() => HostAdmission | null) | null
@@ -237,13 +239,34 @@ export function createApi(options: CreateApiOptions) {
   /** Ask the DSH host's Connection service; never trust a route outside it. */
   function hostRejection(req: any): number | undefined {
     const connection = typeof connectionSource === 'function' ? connectionSource() : connectionSource
-    const gate = connection?.requestRejection
-    if (typeof gate !== 'function') return undefined
+    const legacyGate = connection?.requestRejection
+    if (typeof legacyGate === 'function') {
+      try {
+        const result = legacyGate.call(connection, req)
+        return typeof result === 'number' ? result : undefined
+      } catch (err: any) {
+        logger?.warn?.(`dsh-skill-review: connection.requestRejection failed: ${err?.message ?? err}`)
+        return 403
+      }
+    }
+    // DSH 0.3 replaced requestRejection(reason-code) with admit() returning
+    // either the admitted Peer or a numeric rejection.
+    const admit = connection?.admit
+    if (typeof admit !== 'function') return undefined
     try {
-      const result = gate.call(connection, req)
-      return typeof result === 'number' ? result : undefined
+      const result = admit.call(connection, {
+        headers: req?.headers ?? {},
+        method: typeof req?.method === 'string' ? req.method : undefined,
+        url: typeof req?.url === 'string' ? req.url : undefined,
+        socket: req?.socket ? { destroyed: Boolean(req.socket.destroyed) } : undefined,
+      })
+      if (result === null || result === undefined) return 403
+      if (typeof result !== 'object') return 403
+      if ('peer' in result) return undefined
+      const rejection = Number((result as any).rejection)
+      return rejection === 401 || rejection === 403 || rejection === 503 ? rejection : 403
     } catch (err: any) {
-      logger?.warn?.(`dsh-skill-review: connection.requestRejection failed: ${err?.message ?? err}`)
+      logger?.warn?.(`dsh-skill-review: connection.admit failed: ${err?.message ?? err}`)
       return 403
     }
   }
@@ -253,6 +276,7 @@ export function createApi(options: CreateApiOptions) {
     const rejection = hostRejection(req)
     if (rejection === undefined) return
     if (rejection === 403) throw new ApiError(403, 'forbidden', 'DSH 宿主拒绝了该请求')
+    if (rejection === 503) throw new ApiError(503, 'auth_unavailable', 'DSH 宿主认证服务暂不可用')
     if (rejection !== 401) throw new ApiError(403, 'forbidden', 'DSH 宿主拒绝了该请求')
     // 0.2.2 has no Bearer-based host session. Keep documented CLI/script calls
     // (no browser markers) and an explicit plugin token working; browsers must

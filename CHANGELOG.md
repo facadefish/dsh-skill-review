@@ -2,6 +2,22 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，版本号遵循语义化版本。
 
+## [1.1.0] - 2026-12-15
+
+### Added
+
+- **DSH 0.3 host support**: `engines.dsh` and all `@deepseek-ai/*` peer ranges now cover `>=0.2.2-rc.1 <0.4.0-0`; the host release line probe recognises `0.3.x` as its own line.
+- **Host admission on 0.3**: `src/host/api.ts` now prefers `connection.admit()` when `requestRejection` is absent, mapping `{ peer }` to allow and `401/403/503` to the documented error responses. `503 auth_unavailable` is no longer flattened into `403`.
+
+### Fixed
+
+- DSH 0.3 silently lost the host admission fence because `connection.requestRejection()` no longer exists; the plugin now falls back to `admit()` and stays fail-closed on malformed results or throws.
+- `admit()` resolves `connection.authentication` through the calling fiber, so the plugin captures the Connection service from a scope that injects both `connection` and `connection.authentication`; the legacy `requestRejection` path keeps DSH 0.2.x unchanged. Verified against a real DSH 0.3 host: authenticated browser `200`, unauthenticated `401`, cross-origin `403`.
+
+### Tests
+
+- Added `admit()` cases to `tests/unit-auth.test.mjs`: peer allow, 401 browser vs CLI, 403, 503, malformed result, and thrown admission.
+
 ## [1.0.1] - 2026-12-14
 
 ### Fixed

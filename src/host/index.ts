@@ -105,6 +105,9 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
   const tokenMeter = ctx?.get?.('tokenMeter') ?? null
   const clientModules = ctx?.get?.('clientModules') ?? null
   const connectionRef: { current: any } = { current: ctx?.get?.('connection') ?? null }
+  // 0.3-only scope: holds a `connection` proxy whose fiber also injects
+  // `connection.authentication`, which `admit()` reads on every call.
+  const admitRef: { current: any } = { current: null }
   const workspaceChanges = ctx?.get?.('workspaceChanges') ?? null
   const toolsService = ctx?.get?.('tools') ?? ctx?.tools ?? null
 
@@ -220,7 +223,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     config,
     host,
     webServer: ctx?.webServer,
-    connection: () => connectionRef.current,
+    connection: () => admitRef.current ?? connectionRef.current,
     clientModules,
     registryProvider: () => registry.latest,
     isAgentToolRegistered: () => disposeAgentTool !== null,
@@ -229,7 +232,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
   })
   apiRef = api
 
-  // `connection` is optional: DSH 0.2.2's web composition provides it, but a
+  // `connection` is optional: DSH 0.2.2+ web compositions provide it, but a
   // headless/test composition may not. Keep the plugin active either way and
   // pick the service up as soon as Cordis exposes it.
   if (typeof ctx?.inject === 'function') {
@@ -237,6 +240,16 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
       connectionRef.current = connectionCtx?.connection ?? connectionCtx?.get?.('connection') ?? null
       return () => {
         connectionRef.current = null
+      }
+    })
+    // DSH 0.3's `admit()` resolves `connection.authentication` through the
+    // calling fiber. Capture a second scope that injects it so the proxy does
+    // not throw on every request; DSH 0.2.2 has no such service and keeps
+    // using the legacy `requestRejection` captured above.
+    ctx.inject(['connection', 'connection.authentication'], (authenticationCtx: any) => {
+      admitRef.current = authenticationCtx?.connection ?? null
+      return () => {
+        admitRef.current = null
       }
     })
   }

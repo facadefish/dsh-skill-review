@@ -1,7 +1,7 @@
 /**
  * Safe adapter over DSH native `@deepseek-ai/dsh-client-ui-primitives`.
  *
- * Inside DSH Web/Desktop (`>=0.2.2` & `0.2.3`), loads the host's native React
+ * Inside DSH Web/Desktop (`>=0.2.2`, `0.2.3` & `0.3.x`), loads the host's native React
  * primitives directly so buttons, switches, tags, inputs, modals, and diffs
  * feel 100% native to DSH. In stripped profiles or unit tests where the host
  * primitive module isn't mounted, falls back cleanly to accessible semantic HTML.

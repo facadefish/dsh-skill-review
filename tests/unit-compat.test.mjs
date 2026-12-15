@@ -13,12 +13,14 @@ test('readHostRelease：从 clientModules.graph().release.version 取宿主版�
   assert.equal(readHostRelease(null), null)
 })
 
-test('lineOf：把版本串归到版本线（0.2.2 & 0.2.3）', () => {
+test('lineOf：把版本串归到版本线（0.2.2、0.2.3 & 0.3）', () => {
   assert.equal(lineOf('0.2.2-rc.3'), '0.2.2')
   assert.equal(lineOf('0.2.3-alpha.4'), '0.2.3')
   assert.equal(lineOf('0.2.3'), '0.2.3')
   assert.equal(lineOf('0.2.1'), 'other')
-  assert.equal(lineOf('0.3.0'), 'other')
+  assert.equal(lineOf('0.3.0'), '0.3')
+  assert.equal(lineOf('0.3.0-rc.2'), '0.3')
+  assert.equal(lineOf('0.4.0'), 'other')
   assert.equal(lineOf(null), null)
 })
 

@@ -96,6 +96,64 @@ test('DSH 宿主准入：403 一律拒绝；401 只拦浏览器标记，本地 C
   assert.equal(failedClosed.status, 403, '宿主准入层抛错必须失败关闭')
 })
 
+test('DSH 0.3 宿主准入：admit() peer 放行，rejection 映射 401/403/503，异常失败关闭', async () => {
+  const seen = []
+  const peerHost = await boot({
+    root: path.join(TMP, 'admit-peer'),
+    options: {
+      connection: {
+        admit: (request) => {
+          seen.push(request)
+          return { peer: { principal: { kind: 'owner' } } }
+        },
+      },
+    },
+  })
+  const admitted = await get(peerHost.handle)
+  assert.equal(admitted.status, 200, 'admit() 返回 peer 时必须放行')
+  assert.ok(seen.length > 0, 'admit() 必须被调用')
+  assert.equal(typeof seen[0].headers, 'object')
+  assert.equal(seen[0].method, 'GET')
+  assert.equal(seen[0].url, `${API_PREFIX}/status`)
+
+  const denied = await boot({
+    root: path.join(TMP, 'admit-403'),
+    options: { connection: { admit: () => ({ rejection: 403 }) } },
+  })
+  assert.equal((await get(denied.handle)).status, 403, '宿主 403 必须无条件拒绝')
+
+  const unauthenticated = await boot({
+    root: path.join(TMP, 'admit-401'),
+    options: { connection: { admit: () => ({ rejection: 401 }) } },
+  })
+  assert.equal((await get(unauthenticated.handle)).status, 200, '本地 CLI 仍走插件自己的 Origin/Bearer 规则')
+  const browser = await get(unauthenticated.handle, { origin: 'http://127.0.0.1:3080' })
+  assert.equal(browser.status, 401, '浏览器同源请求没有宿主会话时必须 401')
+  assert.equal(browser.json.error.code, 'unauthorized')
+  const cookieOnly = await get(unauthenticated.handle, { cookie: 'dsh=1' })
+  assert.equal(cookieOnly.status, 401, '只有 cookie 的浏览器请求同样必须 401')
+
+  const unavailable = await boot({
+    root: path.join(TMP, 'admit-503'),
+    options: { connection: { admit: () => ({ rejection: 503 }) } },
+  })
+  const down = await get(unavailable.handle)
+  assert.equal(down.status, 503, '宿主 503 必须原样上报，不能伪装成 403')
+  assert.equal(down.json.error.code, 'auth_unavailable')
+
+  const broken = await boot({
+    root: path.join(TMP, 'admit-throws'),
+    options: { connection: { admit: () => { throw new Error('host down') } } },
+  })
+  assert.equal((await get(broken.handle)).status, 403, 'admit() 抛错必须失败关闭')
+
+  const malformed = await boot({
+    root: path.join(TMP, 'admit-malformed'),
+    options: { connection: { admit: () => ({}) } },
+  })
+  assert.equal((await get(malformed.handle)).status, 403, 'admit() 返回既非 peer 也非 rejection 时必须失败关闭')
+})
+
 test('跨站检查先于路由：坏 Origin 打不存在的路径也是 403，不泄漏 404', async () => {
   const host = await boot({ root: path.join(TMP, 'route') })
   const res = await call(host.handle, {

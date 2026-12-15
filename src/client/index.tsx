@@ -1,7 +1,7 @@
 /**
- * dsh-skill-review v1.0.1 — DSH Web/Desktop Client Entry.
+ * dsh-skill-review v1.1.0 — DSH Web/Desktop Client Entry.
  *
- * Registers 3 verified DSH 0.2.2 / 0.2.3 host surfaces:
+ * Registers 3 verified DSH 0.2.2 / 0.2.3 / 0.3 host surfaces:
  *   1. `main` + `sidebar.panellist` — Precision Telemetry Workbench
  *   2. `sidebar.right.pane.tab` (+ `sidebar.right.pane.tab.title` & `sidebarRightTabs`) — Live companion
  *   3. `plugins.bundle.config` — Live settings card in DSH Plugins page

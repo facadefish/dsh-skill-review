@@ -1,9 +1,9 @@
 /**
- * Host capability & release line probing (DSH 0.2.2 & 0.2.3).
+ * Host capability & release line probing (DSH 0.2.2, 0.2.3 & 0.3).
  * Reports observable host facts without guessing version lines from capabilities.
  */
 export declare const COMPAT_SCHEMA = 2;
-export type HostReleaseLine = '0.2.2' | '0.2.3' | 'other' | null;
+export type HostReleaseLine = '0.2.2' | '0.2.3' | '0.3' | 'other' | null;
 export declare function readHostRelease(clientModules: {
     graph?: () => any;
 } | null | undefined): string | null;

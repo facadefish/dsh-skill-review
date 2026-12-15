@@ -1,11 +1,11 @@
 /**
- * Host capability & release line probing (DSH 0.2.2 & 0.2.3).
+ * Host capability & release line probing (DSH 0.2.2, 0.2.3 & 0.3).
  * Reports observable host facts without guessing version lines from capabilities.
  */
 
 export const COMPAT_SCHEMA = 2
 
-export type HostReleaseLine = '0.2.2' | '0.2.3' | 'other' | null
+export type HostReleaseLine = '0.2.2' | '0.2.3' | '0.3' | 'other' | null
 
 export function readHostRelease(clientModules: { graph?: () => any } | null | undefined): string | null {
   try {
@@ -20,9 +20,10 @@ export function readHostRelease(clientModules: { graph?: () => any } | null | un
 
 export function lineOf(release: string | null | undefined): HostReleaseLine {
   if (typeof release !== 'string') return null
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(release.trim())
+  const match = /^(\d+)\.(\d+)(?:\.(\d+))?/.exec(release.trim())
   if (!match) return null
-  const line = `${match[1]}.${match[2]}.${match[3]}`
+  const line = `${match[1]}.${match[2]}.${match[3] ?? '0'}`
+  if (line.startsWith('0.3.')) return '0.3'
   if (line === '0.2.2' || line === '0.2.3') return line
   return 'other'
 }

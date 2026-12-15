@@ -18,7 +18,7 @@
   <img alt="release" src="https://img.shields.io/github/v/release/facadefish/dsh-skill-review?color=success">
   <img alt="ci" src="https://github.com/facadefish/dsh-skill-review/actions/workflows/ci.yml/badge.svg">
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D24.9-339933?logo=node.js&logoColor=white">
-  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.2%20%7C%200.2.3-4a6cf7">
+  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.2%20%7C%200.2.3%20%7C%200.3-4a6cf7">
   <img alt="tests" src="https://img.shields.io/badge/tests-146-blue">
 </p>
 
@@ -68,7 +68,7 @@ Before, the only answer was to dig through multi-frame zstd logs under `~/.dsh/s
 
 ## Quick start
 
-**Requirements**: Node ≥ 24.9 (uses native `node:sqlite`, `node:zlib` and `node:worker_threads`) and DSH `0.2.2` or `0.2.3`. No network access and no API key.
+**Requirements**: Node ≥ 24.9 (uses native `node:sqlite`, `node:zlib` and `node:worker_threads`) and DSH `0.2.2`, `0.2.3` or `0.3.x`. No network access and no API key.
 
 ### 1. In DSH Web / Desktop (recommended)
 
@@ -177,14 +177,14 @@ Because a score can't be recomputed or falsified. This tool reports facts and th
 Nothing is lost, but the index is rebuilt. When `INDEX_SCHEMA_VERSION` changes the old database is treated as unreadable and fully rebuilt from the session logs on the next refresh; the logs themselves are untouched.
 
 **I installed it but see no UI.**
-Check that DSH is within `0.2.2`–`0.2.3`, that the bundle is enabled, then restart the host. If it still doesn't appear, check what `GET /api/dsh-skill-review/status` returns.
+Check that DSH is within `0.2.2`–`0.3.x`, that the bundle is enabled, then restart the host. If it still doesn't appear, check what `GET /api/dsh-skill-review/status` returns.
 
 <a id="limits"></a>
 
 ## Limitations
 
 - **Single machine only**: it observes local DSH session logs. There is no multi-machine aggregation and no remote reporting — a design choice, not a backlog item.
-- **Narrow host range**: DSH `0.2.2` and `0.2.3` only (`engines.dsh` is `>=0.2.2-rc.1 <0.3.0`); `0.2.1` and older are no longer supported.
+- **Narrow host range**: DSH `0.2.2`, `0.2.3` and `0.3.x` (`engines.dsh` is `>=0.2.2-rc.1 <0.4.0-0`); `0.2.1` and older are no longer supported.
 - **macOS is not in CI**: the matrix is `ubuntu-latest` + `windows-latest` on Node 24. macOS is expected to work (POSIX paths match) but is not covered by CI.
 - **No index migration**: a schema change means a full rebuild, so a large corpus pays a one-off indexing cost (835 sessions took about 4.4s here).
 - **No judgement**: no scoring, no "which skill is better" ranking, no automatic configuration changes, no model summarisation.

@@ -7,6 +7,10 @@ export declare const API_PREFIX = "/api/dsh-skill-review";
 export declare function sendJson(res: any, status: number, value: unknown): string;
 export interface HostAdmission {
     requestRejection?: (request: any) => number | undefined;
+    admit?: (request: any) => {
+        peer?: unknown;
+        rejection?: number;
+    } | null | undefined;
 }
 export type HostAdmissionSource = HostAdmission | (() => HostAdmission | null) | null;
 export interface CreateApiOptions {
