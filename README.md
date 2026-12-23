@@ -19,7 +19,7 @@
   <img alt="ci" src="https://github.com/facadefish/dsh-skill-review/actions/workflows/ci.yml/badge.svg">
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D24.9-339933?logo=node.js&logoColor=white">
   <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.2%20%7C%200.2.3%20%7C%200.3-4a6cf7">
-  <img alt="tests" src="https://img.shields.io/badge/tests-146-blue">
+  <img alt="tests" src="https://img.shields.io/badge/tests-153-blue">
 </p>
 
 <p align="center">
@@ -68,7 +68,7 @@ DSH 的技能是「按需加载」的：目录先注入上下文，模型再决�
 
 ## 快速开始
 
-**要求**：Node ≥ 24.9（用到原生 `node:sqlite` / `node:zlib` / `node:worker_threads`），DSH `0.2.2`、`0.2.3` 或 `0.3.x`。不需要联网，不需要任何 API Key。
+**要求**：Node ≥ 24.9（用到原生 `node:sqlite` / `node:zlib` / `node:worker_threads`），DSH `0.2.2`、`0.2.3` 或 `0.3.x`。已按 `0.3.0-rc.4` 源码逐项审计，并通过真实 Cordis / WebServer 组合加载验证。不需要联网，不需要任何 API Key。
 
 ### 1. 在 DSH Web / Desktop 里安装（推荐）
 
@@ -152,7 +152,7 @@ Open Skill Telemetry Schema v1   曝光 catalog · 加载 load · 实例 instanc
 ## 隐私边界
 
 - **会话日志严格只读**：索引器从不打开宿主会话写锁；`tests/guard-sessions.test.mjs` 用写探针证明对 `~/.dsh/sessions` 零写入，采集只追加到自己的数据目录。
-- **宿主准入**：HTTP 路由入口先调 `connection.requestRejection(req)`；宿主拒绝的 Host/Origin 无条件 `403`，浏览器请求没有宿主会话时 `401`，本地 CLI 与显式 Bearer token 仍可用。
+- **宿主准入**：HTTP 路由入口先调 DSH 0.2.x 的 `connection.requestRejection(req)` 或 0.3 的 `connection.admit(req)`；宿主拒绝的 Host/Origin 无条件 `403`，浏览器请求没有宿主会话时 `401`，本地 CLI 与显式 Bearer token 仍可用。
 - **跨站拦截**：跨站 `Origin` 或 `Sec-Fetch-Site: cross-site` 在路由前直接 `403`。
 - **可选 Bearer Token**：开启 `http.requireToken` 后要求 256-bit token（懒生成 `0600` 文件于 `<dshHome>/skill-review/token`）；内置 UI 遇 `401` 弹解锁卡片，令牌只存当前标签页 `sessionStorage`，并通过 `Authorization: Bearer` 透传给 REST、SSE 与报告下载。
 - **导出即脱敏**：报告导出自动打码本机路径与 UUID。完整威胁模型见 [docs/privacy-and-auth.md](docs/privacy-and-auth.md)。
@@ -200,7 +200,7 @@ cd dsh-skill-review
 npm install
 npm run typecheck    # TypeScript 严格检查
 npm run build        # esbuild 构建 lib/* 与 .d.ts
-npm run test:ci      # 门禁：typecheck + build + 146 用例 + pack:check
+npm run test:ci      # 门禁：typecheck + build + 153 用例 + pack:check
 npm run benchmark    # 在本机真实 ~/.dsh/sessions 上跑只读性能基准
 ```
 

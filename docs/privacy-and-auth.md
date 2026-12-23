@@ -19,7 +19,7 @@
 
 ## 2. 鉴权矩阵
 
-请求进入 `handle()` 后、路由匹配之前依次过 `enforceHostAdmission(req, method)` 与 `authorize(req, method)`：
+DSH 0.3 的 WebServer 对路由默认执行 `auth: 'required'`。本插件显式注册为 `auth: 'anonymous'`，让下面既有的 CLI/token 分流能够执行；这不跳过认证：请求进入 `handle()` 后、路由匹配之前仍依次过 `enforceHostAdmission(req, method)` 与 `authorize(req, method)`：
 
 | 条件 | 结果 |
 | --- | --- |

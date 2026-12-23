@@ -172,6 +172,25 @@ test('超长行降级成 oversize 记录，不写半个 JSON', async () => {
   assert.equal(capture.status().oversize, 1)
 })
 
+test('超长判断按 UTF-8 字节数而不是 JavaScript 字符数', async () => {
+  fresh()
+  const capture = createCapture({ captureDir: CAPTURE_DIR, maxLineBytes: 600, registryProvider: () => REGISTRY })
+  capture.record(SESSION, row(1, 'user/message', {
+    source: {
+      kind: 'skill-catalog',
+      form: 'full',
+      entries: [{ name: '技'.repeat(120), description: '' }],
+    },
+    content: [{ type: 'text', text: '目录正文' }],
+  }))
+  await capture.flush()
+
+  const read = await readCapture(CAPTURE_DIR, 's-cap')
+  assert.equal(read.rows[0].t, 'oversize')
+  assert.ok(read.rows[0].bytes > 600)
+  assert.equal(capture.status().oversize, 1)
+})
+
 test('坏行只计数，行里有坏 JSON 也不丢整份采集', async () => {
   fresh()
   const capture = createCapture({ captureDir: CAPTURE_DIR, registryProvider: () => REGISTRY })

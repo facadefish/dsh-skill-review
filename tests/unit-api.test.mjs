@@ -10,7 +10,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { boot, call, BASE } from './helpers/host-harness.mjs'
+import { EventEmitter } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { boot, call, makeRes, BASE } from './helpers/host-harness.mjs'
 import { API_PREFIX } from '../lib/index.js'
 import { weekKey } from '../lib/core.js'
 import { missing } from '../lib/core.js'
@@ -62,13 +64,71 @@ const SPEC_ROUTES = [
 test('路由表覆盖接口契约里的每一条', async (t) => {
   const host = await boot({ root: '.tmp/unit-api' })
   t.after(() => host.handle.stop())
-  assert.deepEqual(host.handle.api.routes, [{ kind: 'prefix', path: API_PREFIX, handler: host.handle.api.handle }])
+  assert.deepEqual(host.handle.api.routes, [{ kind: 'prefix', path: API_PREFIX, auth: 'anonymous', handler: host.handle.api.handle }])
+  // DSH 0.3 默认在路由前强制浏览器认证；anonymous 让本插件的 admit() + CLI/token 规则实际执行。
   const paths = [...host.handle.api.paths]
   for (const route of SPEC_ROUTES) assert.ok(paths.includes(route), `缺路由：${route}`)
   assert.equal(paths.length, SPEC_ROUTES.length, `路由数量对不上：${paths.join(', ')}`)
   assert.equal(API_PREFIX, '/api/dsh-skill-review')
   // 克制观察器不再提供模型归纳：这条路必须是 404，而不是悄悄回 503。
   assert.ok(!paths.includes('POST /ai/summarize'), 'AI 归纳接口应已删除')
+})
+
+test('POST 流式请求体按 UTF-8 字节执行 64KB 上限', async (t) => {
+  const host = await boot({ root: '.tmp/unit-api-body-bytes' })
+  t.after(() => host.handle.stop())
+  const req = new EventEmitter()
+  Object.assign(req, {
+    method: 'POST',
+    url: `${API_PREFIX}/config`,
+    headers: {},
+    destroyed: false,
+    destroy() { this.destroyed = true },
+  })
+  const res = makeRes()
+  const pending = host.handle.api.handle(req, res)
+  const body = JSON.stringify({ capture: { enabled: true }, padding: '界'.repeat(22_000) })
+  assert.ok(body.length < 64 * 1024)
+  assert.ok(Buffer.byteLength(body) > 64 * 1024)
+  req.emit('data', body)
+  req.emit('end')
+  await pending
+
+  assert.equal(res.statusCode, 413)
+  assert.equal(JSON.parse(res.body).error.code, 'too_large')
+  assert.equal(req.destroyed, true)
+})
+
+test('运行时切换 autoRefresh 会立即启动和停止周期索引', async (t) => {
+  const host = await boot({
+    root: '.tmp/unit-api-auto-refresh',
+    options: { config: { index: { autoRefresh: false, refreshIntervalMs: 20 } } },
+  })
+  t.after(() => host.handle.stop())
+  const initialJob = host.handle.indexer.status().job?.id
+
+  const enabled = await call(host.handle, {
+    method: 'POST',
+    url: `${API_PREFIX}/config`,
+    body: { index: { autoRefresh: true } },
+  })
+  assert.equal(enabled.status, 200)
+  let nextJob = initialJob
+  for (let i = 0; i < 12 && nextJob === initialJob; i += 1) {
+    await delay(25)
+    nextJob = host.handle.indexer.status().job?.id
+  }
+  assert.notEqual(nextJob, initialJob, '开启后应实际创建周期索引任务')
+
+  await call(host.handle, {
+    method: 'POST',
+    url: `${API_PREFIX}/config`,
+    body: { index: { autoRefresh: false } },
+  })
+  await host.handle.indexer.waitForIdle()
+  const stoppedJob = host.handle.indexer.status().job?.id
+  await delay(70)
+  assert.equal(host.handle.indexer.status().job?.id, stoppedJob, '关闭后不应继续周期索引')
 })
 
 test('overview 与 skills 使用相同失败率和目录触发率', async (t) => {

@@ -158,3 +158,22 @@ test('createRegistryTracker 按 cwd 分别保存快照，不拿空表冲掉已�
   assert.deepEqual(tracker.get('C:\\empty').rows, [])
   assert.deepEqual(calls, ['C:\\proj', 'C:\\empty', 'C:\\empty'])
 })
+
+test('createRegistryTracker 不让较晚完成的旧请求覆盖同 cwd 的新快照', async () => {
+  const pending = []
+  const tracker = createRegistryTracker({
+    skillsService: {
+      snapshot: () => new Promise(resolve => pending.push(resolve)),
+    },
+  })
+
+  const first = tracker.refresh('C:\\proj')
+  const second = tracker.refresh('C:\\proj')
+  pending[1]({ complete: true, skills: [{ name: 'new', description: 'new snapshot' }] })
+  await second
+  pending[0]({ complete: true, skills: [{ name: 'old', description: 'stale snapshot' }] })
+  await first
+
+  assert.deepEqual(tracker.get('C:\\proj').rows.map(row => row.name), ['new'])
+  assert.deepEqual(tracker.latest.rows.map(row => row.name), ['new'])
+})

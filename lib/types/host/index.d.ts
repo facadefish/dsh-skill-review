@@ -2,6 +2,15 @@ import { type PluginConfig } from './config.js';
 export declare const name = "dsh-skill-review";
 export declare const version: string;
 export declare const inject: string[];
+export declare const Config: {
+    '~standard': {
+        version: 1;
+        vendor: string;
+        validate(value: unknown): {
+            value: PluginConfig;
+        };
+    };
+};
 export declare const ConfigSchema: Readonly<{
     type: "object";
     properties: {
@@ -178,6 +187,7 @@ export declare function apply(ctx: any, rawConfig?: Record<string, any>): {
         routes: {
             kind: string;
             path: string;
+            auth: string;
             handler: (req: any, res: any) => Promise<string | undefined>;
         }[];
         paths: string[];
@@ -192,6 +202,15 @@ declare const _default: {
     name: string;
     version: string;
     inject: string[];
+    Config: {
+        '~standard': {
+            version: 1;
+            vendor: string;
+            validate(value: unknown): {
+                value: PluginConfig;
+            };
+        };
+    };
     ConfigSchema: Readonly<{
         type: "object";
         properties: {

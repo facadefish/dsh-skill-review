@@ -45,6 +45,7 @@ export declare function createApi(options: CreateApiOptions): {
     routes: {
         kind: string;
         path: string;
+        auth: string;
         handler: (req: any, res: any) => Promise<string | undefined>;
     }[];
     paths: string[];

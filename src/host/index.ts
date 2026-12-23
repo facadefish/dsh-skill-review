@@ -33,6 +33,15 @@ import { createSkillReviewService, registerOptionalAgentTool } from './service.t
 export const name = PLUGIN_ID
 export const version = PLUGIN_VERSION
 export const inject = ['webServer']
+export const Config = {
+  '~standard': {
+    version: 1 as const,
+    vendor: PLUGIN_ID,
+    validate(value: unknown) {
+      return { value: normalizeConfig(value) }
+    },
+  },
+}
 export const ConfigSchema = CONFIG_DEFAULTS_JSON_SCHEMA
 
 const SKILLS_CHANGE_DEBOUNCE_MS = 500
@@ -109,7 +118,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
   // `connection.authentication`, which `admit()` reads on every call.
   const admitRef: { current: any } = { current: null }
   const workspaceChanges = ctx?.get?.('workspaceChanges') ?? null
-  const toolsService = ctx?.get?.('tools') ?? ctx?.tools ?? null
+  const toolsService = ctx?.get?.('tools') ?? null
 
   const host = describeHost({
     skillsService,
@@ -198,6 +207,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     }
     if (patch?.index && typeof patch.index.autoRefresh === 'boolean') {
       config.index.autoRefresh = patch.index.autoRefresh
+      syncAutoRefreshTimer()
     }
     if (patch?.agentTool && typeof patch.agentTool.enabled === 'boolean') {
       config.agentTool.enabled = patch.agentTool.enabled
@@ -339,6 +349,23 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
   // 3) Background incremental SQLite indexing
   let timer: ReturnType<typeof setInterval> | null = null
   let stopped = false
+  function syncAutoRefreshTimer(): void {
+    if (stopped || !config.index.autoRefresh) {
+      if (timer !== null) clearInterval(timer)
+      timer = null
+      return
+    }
+    if (timer !== null) return
+    timer = setInterval(() => {
+      if (stopped) return
+      try {
+        indexer.refresh('incremental')
+      } catch (err: any) {
+        warn(`periodic index failed: ${err?.message ?? err}`)
+      }
+    }, config.index.refreshIntervalMs)
+    timer.unref?.()
+  }
   ctx.effect(() => {
     try {
       indexer.load()
@@ -350,17 +377,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     } catch (err: any) {
       warn(`initial index failed: ${err?.message ?? err}`)
     }
-    if (config.index.autoRefresh) {
-      timer = setInterval(() => {
-        if (stopped) return
-        try {
-          indexer.refresh('incremental')
-        } catch (err: any) {
-          warn(`periodic index failed: ${err?.message ?? err}`)
-        }
-      }, config.index.refreshIntervalMs)
-      timer.unref?.()
-    }
+    syncAutoRefreshTimer()
     return () => {
       stopped = true
       if (timer !== null) clearInterval(timer)
@@ -441,7 +458,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
   }
 }
 
-export default { name, version, inject, ConfigSchema, apply }
+export default { name, version, inject, Config, ConfigSchema, apply }
 
 export {
   API_PREFIX,

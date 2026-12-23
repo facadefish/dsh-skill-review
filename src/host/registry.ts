@@ -147,11 +147,15 @@ export function createRegistryTracker(
   const skillsService = input && typeof input === 'object' && 'skillsService' in input ? input.skillsService : input
   const logger = input && typeof input === 'object' && 'logger' in input ? input.logger : null
   const snapshots = new Map<string, RegistrySnapshot>()
+  const generations = new Map<string, number>()
   let latest: RegistrySnapshot = emptySnapshot(null, now())
 
   async function refresh(cwd = ''): Promise<RegistrySnapshot> {
     const key = String(cwd ?? '')
+    const generation = (generations.get(key) ?? 0) + 1
+    generations.set(key, generation)
     const value = await snapshotRegistry(skillsService, { cwd: key, logger, now })
+    if (generations.get(key) !== generation) return snapshots.get(key) ?? latest
     if (value.rows.length > 0 || value.complete === true || !snapshots.has(key)) {
       snapshots.set(key, value)
       if (value.rows.length > 0 || latest.rows.length === 0) latest = value
