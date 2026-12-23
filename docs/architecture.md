@@ -22,6 +22,7 @@ DSH 会话日志 (session.v4/v5.jsonl.zstd，只读)
         ▼
 [4. Host 层]     src/host/{index,api,service,config,compat,registry,datadir}.ts
                  ├─ HTTP + SSE API (/api/dsh-skill-review/*，含 /compare /prompt /report /config /stream)
+                 │  DSH 0.3 路由 auth=anonymous，handler 内仍在路由前执行 connection.admit() / Origin / Bearer 准入
                  ├─ Cordis Service (ctx.provide('skillReview', ...))
                  └─ 可选只读 Agent 工具 (skill_review_facts，默认关闭)
         │

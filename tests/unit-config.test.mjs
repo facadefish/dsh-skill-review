@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULTS, PLUGIN_ID, PLUGIN_VERSION, SCHEMA_VERSION, layout, normalizeConfig, resolveDshHome } from '../lib/index.js'
+import * as plugin from '../lib/index.js'
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
@@ -15,6 +16,15 @@ test('插件身份与默认值', () => {
   assert.equal(DEFAULTS.index.autoRefresh, true)
   assert.equal(DEFAULTS.agentTool.enabled, false)
   assert.equal(DEFAULTS.ui.showRightSidebarTab, true)
+})
+
+test('入口导出 DSH Cordis 认识的 Standard Schema Config', () => {
+  const schema = plugin.Config
+  assert.equal(schema?.['~standard']?.version, 1)
+  const result = schema['~standard'].validate({ capture: { enabled: 'off' } })
+  assert.equal(result.issues, undefined)
+  assert.equal(result.value.capture.enabled, false)
+  assert.equal(result.value.index.autoRefresh, true)
 })
 
 test('$DSH_HOME 优先，否则 ~/.dsh', () => {

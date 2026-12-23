@@ -81,7 +81,7 @@ export function registerOptionalAgentTool(
   service: SkillReviewService,
   logger?: { info?: (m: string) => void; warn?: (m: string) => void } | null,
 ): (() => void) | null {
-  const tools = ctx?.get?.('tools') ?? ctx?.tools ?? null
+  const tools = ctx?.get?.('tools') ?? null
   if (!tools || typeof tools.register !== 'function') return null
 
   const toolDef = {

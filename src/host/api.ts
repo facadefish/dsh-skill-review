@@ -51,7 +51,9 @@ function readJsonBody(req: any): Promise<Record<string, any>> {
     }
     const chunks: Buffer[] = []
     let size = 0
+    let tooLarge = false
     const done = () => {
+      if (tooLarge) return
       const text = Buffer.concat(chunks).toString('utf8')
       if (!text.trim()) return resolve({})
       try {
@@ -62,16 +64,21 @@ function readJsonBody(req: any): Promise<Record<string, any>> {
     }
     if (typeof req?.on !== 'function') return resolve({})
     req.on('data', (chunk: Buffer | string) => {
-      size += chunk.length
+      if (tooLarge) return
+      const buffer = Buffer.from(chunk)
+      size += buffer.byteLength
       if (size > 64 * 1024) {
+        tooLarge = true
         reject(new ApiError(413, 'too_large', '请求体超过 64KB'))
         req.destroy?.()
         return
       }
-      chunks.push(Buffer.from(chunk))
+      chunks.push(buffer)
     })
     req.on('end', done)
-    req.on('error', (err: any) => reject(new ApiError(400, 'bad_request', String(err?.message ?? err))))
+    req.on('error', (err: any) => {
+      if (!tooLarge) reject(new ApiError(400, 'bad_request', String(err?.message ?? err)))
+    })
   })
 }
 
@@ -595,7 +602,7 @@ export function createApi(options: CreateApiOptions) {
     handlers,
     broadcastSse,
     closeStreams,
-    routes: [{ kind: 'prefix', path: API_PREFIX, handler: handle }],
+    routes: [{ kind: 'prefix', path: API_PREFIX, auth: 'anonymous', handler: handle }],
     paths: [...handlers.keys(), 'GET /stream'],
   }
 }

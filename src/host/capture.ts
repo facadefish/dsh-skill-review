@@ -303,7 +303,8 @@ export function createCapture(options: CaptureOptions) {
     if (!line) return
 
     let text = JSON.stringify(line)
-    if (text.length > maxLineBytes) {
+    const bytes = Buffer.byteLength(text, 'utf8')
+    if (bytes > maxLineBytes) {
       stats.oversize += 1
       text = JSON.stringify({
         v: CAPTURE_VERSION,
@@ -311,7 +312,7 @@ export function createCapture(options: CaptureOptions) {
         time: line.time,
         seq: line.seq,
         type: line.type,
-        bytes: text.length,
+        bytes,
         chars: line.chars ?? null,
       })
     }

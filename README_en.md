@@ -19,7 +19,7 @@
   <img alt="ci" src="https://github.com/facadefish/dsh-skill-review/actions/workflows/ci.yml/badge.svg">
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D24.9-339933?logo=node.js&logoColor=white">
   <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.2%20%7C%200.2.3%20%7C%200.3-4a6cf7">
-  <img alt="tests" src="https://img.shields.io/badge/tests-146-blue">
+  <img alt="tests" src="https://img.shields.io/badge/tests-153-blue">
 </p>
 
 <p align="center">
@@ -68,7 +68,7 @@ Before, the only answer was to dig through multi-frame zstd logs under `~/.dsh/s
 
 ## Quick start
 
-**Requirements**: Node ≥ 24.9 (uses native `node:sqlite`, `node:zlib` and `node:worker_threads`) and DSH `0.2.2`, `0.2.3` or `0.3.x`. No network access and no API key.
+**Requirements**: Node ≥ 24.9 (uses native `node:sqlite`, `node:zlib` and `node:worker_threads`) and DSH `0.2.2`, `0.2.3` or `0.3.x`. Audited against the `0.3.0-rc.4` sources and loaded in a real Cordis / WebServer composition. No network access and no API key.
 
 ### 1. In DSH Web / Desktop (recommended)
 
@@ -152,7 +152,7 @@ Routes and API:
 ## Privacy
 
 - **Session logs are strictly read-only**: the indexer never takes the host's session write lock. `tests/guard-sessions.test.mjs` uses a write probe to prove zero writes under `~/.dsh/sessions`; capture only appends inside the plugin's own data directory.
-- **Host admission**: every HTTP route calls `connection.requestRejection(req)` first. A host rejection is an unconditional `403`; browser requests without a host session get `401`; local CLI calls and an explicit Bearer token keep working.
+- **Host admission**: every HTTP route calls `connection.requestRejection(req)` on DSH 0.2.x or `connection.admit(req)` on 0.3 first. A host rejection is an unconditional `403`; browser requests without a host session get `401`; local CLI calls and an explicit Bearer token keep working.
 - **Cross-site guard**: a mismatched `Origin` or `Sec-Fetch-Site: cross-site` is rejected with `403` before routing.
 - **Optional Bearer token**: with `http.requireToken`, a lazily generated 256-bit token (`0600` file at `<dshHome>/skill-review/token`) is required. The bundled UI shows an unlock card on `401` and keeps the token in the current tab's `sessionStorage`, sending it as `Authorization: Bearer` for REST, SSE and report downloads.
 - **Exports are redacted**: report exports mask local paths and UUIDs. The full threat model is in [docs/privacy-and-auth.md](docs/privacy-and-auth.md).
@@ -200,7 +200,7 @@ cd dsh-skill-review
 npm install
 npm run typecheck    # strict TypeScript check
 npm run build        # esbuild build of lib/* and .d.ts
-npm run test:ci      # gate: typecheck + build + 146 tests + pack:check
+npm run test:ci      # gate: typecheck + build + 153 tests + pack:check
 npm run benchmark    # read-only benchmark on your local ~/.dsh/sessions
 ```
 

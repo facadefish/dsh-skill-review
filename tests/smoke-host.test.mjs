@@ -552,6 +552,25 @@ test('取消 full refresh 不覆盖上一份完整 manifest', async (t) => {
   assert.equal(indexer.getSession(SESSION_ID).session.id, SESSION_ID)
 })
 
+test('真实 Cordis 语义下可选 tools 缺失不会阻断启动或 agent tool 配置', async (t) => {
+  resetTemp()
+  writeSessionLog()
+  const env = makeCtx()
+  Object.defineProperty(env.ctx, 'tools', {
+    get() { throw new Error('cannot get property "tools" without inject') },
+  })
+  const handle = apply(env.ctx, {
+    dataDir: DATA_DIR,
+    sessionsRoot: SESSIONS_DIR,
+    index: { autoRefresh: false },
+    agentTool: { enabled: true },
+  })
+  t.after(() => handle.stop())
+  await handle.indexer.waitForIdle()
+  assert.equal(handle.config.agentTool.enabled, true)
+  assert.equal(handle.api.routes[0].auth, 'anonymous')
+})
+
 test('旧 schema 的 SQLite 索引视为不可读，下次刷新全量重建', async (t) => {
   const env = await boot()
   const layout = env.handle.indexer.layout

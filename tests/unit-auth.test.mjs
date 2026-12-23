@@ -109,6 +109,7 @@ test('DSH 0.3 宿主准入：admit() peer 放行，rejection 映射 401/403/503�
       },
     },
   })
+  assert.equal(peerHost.handle.api.routes[0].auth, 'anonymous', '0.3 WebServer 必须先让请求进入插件自己的 admit() 分流')
   const admitted = await get(peerHost.handle)
   assert.equal(admitted.status, 200, 'admit() 返回 peer 时必须放行')
   assert.ok(seen.length > 0, 'admit() 必须被调用')
