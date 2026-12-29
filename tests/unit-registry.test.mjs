@@ -177,3 +177,22 @@ test('createRegistryTracker 不让较晚完成的旧请求覆盖同 cwd 的新�
   assert.deepEqual(tracker.get('C:\\proj').rows.map(row => row.name), ['new'])
   assert.deepEqual(tracker.latest.rows.map(row => row.name), ['new'])
 })
+
+
+test('createRegistryTracker.all 合并全部 cwd 的当前技能并生成联合指纹', async () => {
+  const tracker = createRegistryTracker({
+    skillsService: {
+      snapshot: async ({ cwd }) => ({
+        complete: true,
+        skills: cwd === 'one'
+          ? [{ name: 'alpha', description: 'A' }]
+          : [{ name: 'beta', description: 'B' }, { name: 'alpha', description: 'A' }],
+      }),
+    },
+  })
+  await tracker.refresh('one')
+  await tracker.refresh('two')
+  assert.deepEqual(tracker.all.rows.map(row => row.name), ['alpha', 'beta'])
+  assert.equal(tracker.all.complete, true)
+  assert.equal(tracker.all.hash, registryDigest(tracker.all.rows))
+})

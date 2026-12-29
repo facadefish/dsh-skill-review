@@ -8,8 +8,8 @@
  * @module dsh-skill-review/schema
  */
 
-export const TELEMETRY_SPEC_VERSION = '1.0.0' as const
-export const INDEX_SCHEMA_VERSION = 6 as const
+export const TELEMETRY_SPEC_VERSION = '1.1.0' as const
+export const INDEX_SCHEMA_VERSION = 7 as const
 
 export type EvidenceKind = 'fact' | 'association' | 'inference' | 'estimate' | 'missing'
 export type EvidenceSource = 'log' | 'capture' | 'registry' | 'path'
@@ -301,6 +301,20 @@ export interface SessionSummaryRow {
   readonly captureEvidence: Evidence
 }
 
+export type SkillDisposition = 'keep' | 'repair' | 'review' | 'observe' | 'unexposed'
+export type SkillDispositionReason =
+  | 'completed-loads'
+  | 'loads-failed'
+  | 'inactive-catalog'
+  | 'insufficient-catalog'
+  | 'loads-pending'
+  | 'no-catalog-exposure'
+
+export interface SkillAdvice {
+  readonly disposition: SkillDisposition
+  readonly reason: SkillDispositionReason
+}
+
 export interface SkillAggregateRow {
   readonly name: string
   readonly description: string
@@ -309,7 +323,9 @@ export interface SkillAggregateRow {
   readonly sourceKind: 'fact' | 'inference' | 'missing'
   readonly sourceEvidence: Evidence
   readonly provider: string | null
+  readonly registered: boolean
   readonly exposures: number
+  readonly catalogChars: number
   readonly sessions: number
   readonly inCatalogTriggeredSessions: number
   readonly outsideCatalogLoads: number
@@ -323,6 +339,7 @@ export interface SkillAggregateRow {
   readonly tokensAvg: number | null
   readonly triggerRate: RatioValue | null
   readonly failureRate: RatioValue | null
+  readonly advice: SkillAdvice
 }
 
 export interface ManifestTotals {

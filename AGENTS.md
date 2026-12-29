@@ -2,7 +2,7 @@
 
 给在本仓库工作的 AI/人类协作者的硬规则。**源码与测试是最终依据**；本文件与代码冲突时以代码为准。
 
-## 仓库形态（v1.0.0）
+## 仓库形态（v1.1.0）
 
 - 公开开源单包插件 + 独立 CLI：根 `package.json` 是公开清单，源码在 `src/`（严格 TypeScript + TSX），`npm run build`（`esbuild` + `tsc`）产出预构建产物 `lib/` 与 `.d.ts`，`tests/` 是验证套件，`locale/` 是宿主插件目录元数据，`docs/` 是文档与历史基线。
 - 面向 DSH `0.2.2`、`0.2.3` & `0.3.x`（Node ≥ 24.9），无任何外部运行时依赖（使用 Node 24 原生 `node:sqlite` / `node:zlib` / `node:worker_threads`）。
@@ -26,7 +26,8 @@ npm run benchmark # 在本机 ~/.dsh/sessions 上只读基准测试
 4. 同一事实只有一个字段名、一个公式、一处定义。新增字段前先搜同义词。
 5. 比率必须带分子分母；分母为 0 写「不可获得 / Unavailable」。
 6. 证据是稳定代码（`kind` / `source` / `reason`），中英文案只在客户端查表。
-7. 事实核心零黑盒评分：不打分、不调模型总结、不自动修改用户文件；外围工作流（对照 Diff、诊断 Prompt、脱敏报告）必须严格确定性且不含因果禁词。
+7. 分档只能由 `classifySkill()` 按公开阈值确定性生成：不打黑盒分、不调模型生成运行时结论、不自动修改用户文件；`review` 是精简排查候选，`keep` 是使用证据，`unexposed` 不得解释为不需要。
+8. 当前注册表与历史日志必须分开标注；目录成本只使用 `catalogChars` 的名称与描述累计口径，不冒充 token 或确定节省量。
 
 ## 隐私红线
 
@@ -43,6 +44,6 @@ npm run benchmark # 在本机 ~/.dsh/sessions 上只读基准测试
 
 ## 提交与 PR
 
-- 分支 `feat/…`、`fix/…`、`docs/…`；不直接推 `main`，不强推。
+- 分支 `feat/…`、`fix/…`、`refactor/…`、`docs/…`；不直接推 `main`，不强推。
 - 提交信息用祈使句；PR 填「改了什么 / 对应需求条目 / 证据 / 回滚」。
 - 证据贴原始输出（测试通过数、benchmark、pack:check）。

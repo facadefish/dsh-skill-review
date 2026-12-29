@@ -10,6 +10,10 @@ import { effectiveCatalogEntries } from './catalog.ts'
 import { compareSessionWindows, skillRevisionHistory } from './diff.ts'
 import { association, coverageEvidence, fact, inference, missing } from './evidence.ts'
 import { skillAggregates } from './metrics.ts'
+import {
+  MIN_EXPOSURE_SESSIONS_FOR_REVIEW,
+  compareSkillDisposition,
+} from './recommendations.ts'
 import { deriveSource } from './parse.ts'
 import { coverageForInstance } from './record.ts'
 import {
@@ -19,18 +23,17 @@ import {
   captureNotice,
   instanceSentences,
   num,
-  overviewSummary,
   profileSummary,
-  ratio,
   sessionSummary,
 } from './summarize.ts'
-import { parseTime, weekKey } from './time-bucket.ts'
+import { parseTime } from './time-bucket.ts'
 
 export interface ViewQuery {
   from?: string | number | null
   to?: string | number | null
   project?: string | null
   source?: string | null
+  disposition?: string | null
   excludeSubagents?: string | boolean | null
   q?: string | null
   sort?: string | null
@@ -85,10 +88,6 @@ export function selectSessions(manifest: TelemetryManifest | null | undefined, q
   return rows
 }
 
-function share(count: number, total: number): number | null {
-  return total > 0 ? Math.round((count / total) * 1000) / 10 : null
-}
-
 function toolSummary(list: readonly string[] | null | undefined): string {
   const names = Array.isArray(list) ? list.filter(name => typeof name === 'string' && name) : []
   if (names.length === 0) return '无'
@@ -140,6 +139,13 @@ function hasSessionFilter(query: ViewQuery): boolean {
   )
 }
 
+function registryFromManifest(manifest: TelemetryManifest | null | undefined) {
+  const rows = (manifest?.skills ?? [])
+    .filter(row => row.registered)
+    .map(row => ({ name: row.name, description: row.description, source: row.source, provider: row.provider }))
+  return rows.length > 0 ? { hash: manifest?.registryHash ?? null, rows } : null
+}
+
 export function buildOverview(
   manifest: TelemetryManifest | null | undefined,
   recordsById: RecordLookup | Map<string, SessionFactRecord>,
@@ -148,90 +154,13 @@ export function buildOverview(
   const filtered = hasSessionFilter(query)
   const selected = selectSessions(manifest, query)
   const records = filtered ? resolveRecords(recordsById, selected.map(row => row.id)) : null
-  const skillsAgg = filtered
-    ? skillAggregates(records ?? [], { registry: null })
+  const skills = filtered
+    ? skillAggregates(records ?? [], { registry: registryFromManifest(manifest) })
     : (manifest?.skills ?? [])
-  const exposedNames = skillsAgg.filter(row => row.exposures > 0)
-
-  const sum = (pick: (row: SessionSummaryRow) => number | null | undefined) =>
-    selected.reduce((total, row) => total + (pick(row) ?? 0), 0)
-  const loads = sum(row => row.loads)
-  const userLoads = sum(row => row.userLoads)
-  const failures = sum(row => row.failures)
-  const completed = sum(row => row.completed)
-  const duplicates = sum(row => row.duplicates)
-  const catalogMessages = sum(row => row.catalogMessages)
-  const catalogChars = sum(row => row.catalogChars)
-  const exposureSessions = selected.filter(row => (row.catalogMessages ?? 0) > 0)
-  const triggeredSessions = selected.filter(row => (row.loads ?? 0) + (row.userLoads ?? 0) > 0)
-
-  const trendMap = new Map<string, { week: string; sessions: number; loads: number; failures: number }>()
-  for (const row of selected) {
-    const key = weekKey(row.createdAt)
-    if (!key) continue
-    const bucket = trendMap.get(key) ?? { week: key, sessions: 0, loads: 0, failures: 0 }
-    bucket.sessions += 1
-    bucket.loads += row.loads ?? 0
-    bucket.failures += row.failures ?? 0
-    trendMap.set(key, bucket)
-  }
-  const trend = [...trendMap.values()].sort((a, b) => (a.week < b.week ? -1 : 1))
-
-  const topSkills = skillsAgg
-    .filter(row => row.loads + row.userLoads > 0 || row.exposures > 0)
-    .sort((a, b) => b.loads + b.userLoads - (a.loads + a.userLoads) || b.exposures - a.exposures)
-    .slice(0, 12)
-
-  const untriggered = skillsAgg
-    .filter(row => row.exposures > 0 && row.loads + row.userLoads === 0)
-    .sort((a, b) => b.exposures - a.exposures)
-    .slice(0, 30)
-    .map(row => ({ name: row.name, exposures: row.exposures, description: row.description, source: row.source }))
-
-  const withActivity = selected.filter(row => (row.catalogMessages ?? 0) > 0 || (row.loads ?? 0) + (row.userLoads ?? 0) > 0)
-  let inCatalogTriggered: number
-  if (!filtered && selected.every(row => typeof row.hasInCatalogTrigger === 'boolean')) {
-    inCatalogTriggered = selected.filter(row => row.hasInCatalogTrigger === true).length
-  } else {
-    const recs = records ?? resolveRecords(recordsById, selected.map(row => row.id))
-    const inCatalogTriggeredIds = new Set<string>()
-    for (const record of recs) {
-      for (const instance of record?.instances ?? []) {
-        if (instance?.catalog?.status === 'in-catalog') inCatalogTriggeredIds.add(record?.session?.id ?? 'unknown')
-      }
-    }
-    inCatalogTriggered = inCatalogTriggeredIds.size
-  }
-
-  const projectMap = new Map<string, { project: string; sessions: number; loads: number; failures: number }>()
-  for (const row of selected) {
-    const p = projectMap.get(row.project) ?? { project: row.project, sessions: 0, loads: 0, failures: 0 }
-    p.sessions += 1
-    p.loads += row.loads ?? 0
-    p.failures += row.failures ?? 0
-    projectMap.set(row.project, p)
-  }
-  const projectBreakdown = [...projectMap.values()]
-    .sort((a, b) => b.loads - a.loads || b.sessions - a.sessions)
-    .slice(0, 12)
-
-  const kpis = {
-    sessions: selected.length,
-    sessionsWithSkillActivity: withActivity.length,
-    skills: exposedNames.length,
-    catalogMessages,
-    loads,
-    userLoads,
-    completed,
-    failures,
-    duplicates,
-    catalogChars,
-    exposureSessions: exposureSessions.length,
-    inCatalogTriggeredSessions: inCatalogTriggered,
-    triggeredSessions: triggeredSessions.length,
-    triggerRate: ratio(inCatalogTriggered, exposureSessions.length),
-    failureRate: ratio(failures, completed),
-  }
+  const counts = { keep: 0, repair: 0, review: 0, observe: 0, unexposed: 0 }
+  for (const row of skills) counts[row.advice.disposition] += 1
+  const queue = (disposition: keyof typeof counts, limit = 30) =>
+    skills.filter(row => row.advice.disposition === disposition).sort(compareSkillDisposition).slice(0, limit)
 
   return {
     filters: {
@@ -240,26 +169,22 @@ export function buildOverview(
       project: query.project ?? null,
       excludeSubagents: Boolean(query.excludeSubagents === '1' || query.excludeSubagents === true),
     },
-    kpis,
-    labels: {
-      triggerRate: `目录内触发会话 ${inCatalogTriggered} ÷ 目录曝光会话 ${exposureSessions.length}`,
-      failureRate: `失败结果 ${failures} ÷ 有结果事件 ${completed}`,
-      skills: '目录里出现过的技能名数（按筛选后的会话统计）',
-      duplicate: '同会话同技能第 2 次及以后加载',
-      sessions: '候选目录曝光或触发过技能的会话数',
+    summary: {
+      skills: skills.length,
+      registered: skills.filter(row => row.registered).length,
+      counts,
+      reviewCatalogChars: skills
+        .filter(row => row.advice.disposition === 'review')
+        .reduce((sum, row) => sum + row.catalogChars, 0),
     },
-    trend,
-    topSkills,
-    untriggered,
-    projectBreakdown,
+    queues: {
+      review: queue('review'),
+      repair: queue('repair'),
+      keep: queue('keep', 12),
+      unexposed: queue('unexposed'),
+    },
+    rules: { minExposureSessions: MIN_EXPOSURE_SESSIONS_FOR_REVIEW },
     projects: [...new Set((manifest?.sessions ?? []).map(row => row.project))].sort(),
-    summary: overviewSummary({
-      sessions: withActivity.length,
-      skills: exposedNames.length,
-      triggers: inCatalogTriggered,
-      loads,
-      failures,
-    }),
     totals: manifest?.totals ?? null,
     builtAt: manifest?.builtAt ?? null,
   }
@@ -282,8 +207,11 @@ export function buildSkills(
 ) {
   const sessionFilter = hasSessionFilter({ ...query, q: null })
   let rows = sessionFilter
-    ? skillAggregates(recordsFor(manifest, recordsById, { ...query, q: null }).records, { registry: null })
+    ? skillAggregates(recordsFor(manifest, recordsById, { ...query, q: null }).records, { registry: registryFromManifest(manifest) })
     : (manifest?.skills ?? []).slice()
+  if (query.disposition) {
+    rows = rows.filter(row => row.advice.disposition === query.disposition)
+  }
   if (query.source) {
     rows = rows.filter(row => row.source === query.source || row.sources.includes(String(query.source)))
   }
@@ -293,18 +221,21 @@ export function buildSkills(
       row => `${row.name} ${row.description} ${row.source ?? ''}`.toLowerCase().includes(needle),
     )
   }
-  const sortKey = String(query.sort ?? 'loads')
+  const sortKey = String(query.sort ?? 'action')
   rows = rows.slice().sort((a, b) => {
-    if (sortKey === 'exposures') return b.exposures - a.exposures || b.loads - a.loads || a.name.localeCompare(b.name)
-    if (sortKey === 'sessions') return b.sessions - a.sessions || b.loads - a.loads || a.name.localeCompare(b.name)
-    if (sortKey === 'failures') return b.failures - a.failures || b.loads - a.loads || a.name.localeCompare(b.name)
+    if (sortKey === 'exposures') return b.exposures - a.exposures || compareSkillDisposition(a, b)
+    if (sortKey === 'sessions') return b.sessions - a.sessions || compareSkillDisposition(a, b)
+    if (sortKey === 'failures') return b.failures - a.failures || compareSkillDisposition(a, b)
+    if (sortKey === 'catalogChars') return b.catalogChars - a.catalogChars || compareSkillDisposition(a, b)
+    if (sortKey === 'loads') return b.loads - a.loads || compareSkillDisposition(a, b)
     if (sortKey === 'name') return a.name.localeCompare(b.name)
-    return b.loads - a.loads || b.exposures - a.exposures || a.name.localeCompare(b.name)
+    return compareSkillDisposition(a, b)
   })
   return {
     rows,
     total: rows.length,
     builtAt: manifest?.builtAt ?? null,
+    rules: { minExposureSessions: MIN_EXPOSURE_SESSIONS_FOR_REVIEW },
     labels: { exposures: '目录里出现过这个名字的会话数', sessions: '真正加载过它的会话数' },
   }
 }
@@ -316,7 +247,7 @@ export function buildSkillProfile(
   query: ViewQuery = {},
 ) {
   const { records } = recordsFor(manifest, recordsById, query)
-  const all = skillAggregates(records, { registry: null })
+  const all = skillAggregates(records, { registry: registryFromManifest(manifest) })
   const row = all.find(item => item.name === name)
   if (!row) throw new ApiError(404, 'not_found', `未知技能：${name}`)
 
@@ -359,35 +290,6 @@ export function buildSkillProfile(
     }
   }
 
-  const co = new Map<string, number>()
-  const recordsBySid = new Map(records.map(r => [r.session.id, r]))
-  for (const summary of sessions) {
-    const record = recordsBySid.get(summary.id)
-    const others = new Set(
-      (record?.instances ?? [])
-        .map(instance => instance.skill)
-        .filter(skill => skill && skill !== name),
-    )
-    for (const other of others) co.set(other, (co.get(other) ?? 0) + 1)
-  }
-  const coParticipants = [...co.entries()]
-    .map(([other, count]) => ({ name: other, sessions: count, share: share(count, sessions.length) }))
-    .sort((a, b) => b.sessions - a.sessions)
-    .slice(0, 12)
-
-  const trendMap = new Map<string, { week: string; loads: number; failures: number }>()
-  for (const instance of instances) {
-    const trigger = instance.trigger as { time?: number | null } | undefined
-    const load = instance.load as { ok?: boolean | null } | undefined
-    const key = weekKey(trigger?.time)
-    if (!key) continue
-    const bucket = trendMap.get(key) ?? { week: key, loads: 0, failures: 0 }
-    bucket.loads += 1
-    if (load?.ok === false) bucket.failures += 1
-    trendMap.set(key, bucket)
-  }
-
-  const sources = [...new Set(instances.map(instance => (instance.load as { source?: string } | undefined)?.source).filter(Boolean))].sort()
   const revisions = skillRevisionHistory(records, name)
   const failureReasons = [...failureReasonCounts.entries()]
     .map(([reason, count]) => ({ reason, count }))
@@ -395,13 +297,11 @@ export function buildSkillProfile(
 
   return {
     row,
-    sources,
     sessions,
     instances,
-    coParticipants,
     revisions,
     failureReasons,
-    trend: [...trendMap.values()].sort((a, b) => (a.week < b.week ? -1 : 1)),
+    rules: { minExposureSessions: MIN_EXPOSURE_SESSIONS_FOR_REVIEW },
     summary: profileSummary({
       exposures: row.exposures,
       sessions: row.sessions,

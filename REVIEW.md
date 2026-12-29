@@ -17,7 +17,7 @@
 ## 2. 范围与冻结文件
 
 - [ ] diff 只覆盖声明范围，没有夹带重构或全量格式化。
-- [ ] 冻结文件未被改动：`scan-skills.mjs`、`docs/specs/` 下两份规格。若必须改，`tests/fixtures/frozen-baseline.json` 是否同步重算并在 PR 里说明理由？
+- [ ] 冻结文件未被改动：`scan-skills.mjs`、`docs/specs/` 下全部规格与视觉资产。若必须改，`tests/fixtures/frozen-baseline.json` 是否同步重算并在 PR 里说明理由？
 - [ ] 新增根文件已加入 `tests/guard-whitelist.test.mjs` 的白名单。
 
 ## 3. 口径与不变量
@@ -25,7 +25,7 @@
 - [ ] 曝光（catalog）与加载（load）仍是两种事实，没有混用。
 - [ ] republish 仍按目录哈希判定；失败仍只在技能调用带 `error` 时计数。
 - [ ] 比率带分子分母；分母为 0 写「不可获得」。
-- [ ] 改口径时，`tests/e2e-corpus.test.mjs` 的十五个字段与七项汇总同步更新，PR 里说明理由。
+- [ ] 改口径时，`tests/e2e-corpus.test.mjs` 的固定字段与汇总同步更新，PR 里说明理由；分档变化还须覆盖阈值、pending、零曝光与注册表独有技能。
 
 ## 4. 隐私
 
@@ -41,7 +41,7 @@
 
 ### 5.1 视觉改动（如涉及样式）
 
-- [ ] PR 附真实浏览器截图：六个视图逐页，浅色与深色各一组；截图含页头与主内容，能与视觉文档的验收条目逐条对照。
+- [ ] PR 附真实浏览器截图：所有受影响视图逐页，浅色与深色各一组；截图含页头与主内容，能与本次验收条目逐条对照。
 - [ ] 截图与 `docs/specs/` 视觉文档的验收清单一一对应；缺项（如无真实数据的模块）须在 PR 说明原因。
 - [ ] 无 `@keyframes`、无持续动画，且提供 `prefers-reduced-motion: reduce` 降级。
 

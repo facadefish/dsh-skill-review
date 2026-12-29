@@ -3,7 +3,7 @@
 ## 先读这三条
 
 1. **预构建产物与源码同仓**：源码在 `src/`（严格 TypeScript），`npm run build` 产出 `lib/` 与 `lib/types/**/*.d.ts`。宿主通过 `link:` 加载 `lib/`。不要在开发测试中写 `~/.dsh` 下除 `.tmp/` 外的任何目录。
-2. **冻结文件只读**：`scan-skills.mjs`、`docs/specs/` 下的两份规格、`tests/fixtures/frozen-baseline.json` 是评测基线的一部分，改它们等于改考卷。
+2. **冻结文件只读**：`scan-skills.mjs`、`docs/specs/` 下的全部规格与视觉资产、`tests/fixtures/frozen-baseline.json` 是评测基线的一部分，改它们等于改考卷。
 3. **真实数据不入库**：不要提交真实 session id、本机盘符路径、项目名，或包含它们的扫描快照。需要复现请用 `tests/fixtures/corpus/` 的合成语料。
 
 ## 开发流程
@@ -19,7 +19,7 @@ npm run test:ci   # typecheck + build + 全量单并发测试 + pack:check（含
 
 ## 提交与 PR
 
-- 分支：`feat/...`、`fix/...`、`docs/...`；不直接推 `main`，不强推。
+- 分支：`feat/...`、`fix/...`、`refactor/...`、`docs/...`；不直接推 `main`，不强推。
 - 提交信息用祈使句，例如 `feat: add bearer token gate`。
 - PR 必须填 `.github/pull_request_template.md` 的四段：改了什么、对应需求条目、证据、回滚。
 - 合并前逐项过 [`REVIEW.md`](REVIEW.md) 的清单；评审在独立评审站进行，只读、只合并。

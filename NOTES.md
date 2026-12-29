@@ -1,7 +1,9 @@
 # NOTES
 
-状态（2026-12-02）：0.3.0 已合并；#15 / #16 / #17 均已合入 `main`（`2ff406a`）；PR #18（六视图真机验证的七项修复 + 数据精简）已开，第 1 轮复审打回的两项（「当时未采集」只改了一半、隐私页写了假的「不落盘」）已修完并推送，CI 4/4 pass、待复审；`npm run test:ci` 134/134；`SCHEMA_VERSION = 5`。六视图已在真实宿主里逐个跑通并截图取证。
+状态（2026-12-30）：`refactor/skill-disposition` 已完成技能使用效率重构，基线为 `origin/main` 的 `6189d01`。插件版本仍为 `1.1.0`，`INDEX_SCHEMA_VERSION = 7`。核心五档由 `src/core/recommendations.ts` 定义，当前注册表与历史日志在 `src/core/metrics.ts` 合并；总览、列表、详情、报告、CLI、Cordis Service 和 Agent 工具共用同一结论。
 
-下次：等 #18 合并后跑一次真机回归（截图脚本在 `.tmp/host-verify/`，未入库）；`src/lib/views.js` 545 行，六个 `build*` 大函数待拆（审计 P5）；时间线 chip 仍显示原始事件码（`catalog/invoke/result/load`），未翻译；`NOTES.md` 只保留状态 / 下次 / 最后决定三段，历史增量看 `CHANGELOG.md` 与 git log。
+验证：`npm run test:ci` 157/157，`pack:check` 通过（47 个文件、169.7 KB）。GPT-6-Luna 方案评审通过（总体 0.81），实现验收通过（总体 0.97）。评审与规则见 `docs/decisions/2026-12-30-skill-disposition.md`。
 
-最后决定：只做观察，不做评分/建议/AB/模型总结/自动决策；证据是稳定代码不是中文措辞，中文只在客户端查表；证据对象一律由接口给，客户端不重建任何事实；旧 schema 不迁移，直接全量重建；字段改名必须同时升 `SCHEMA_VERSION`，不做兼容读法（旧清单全量重建比维护两套读法便宜）；双版本线（`legacy/` 冻结 + `install/` 分发）整体删除——维护两份代码同时正确的成本高于「旧宿主请先升级」的收益；PII 三段一律不写回文档或 PR 描述。无法提供增量信息的字段不留：整条事件线落盘而只被用来拍快照的（plans / todoWrites / assistant / users）只留快照，零消费者的直接删；同一事实两名（`republish` 与 `catalogRevisions`）只留一个。
+下一步：如需发布，按 `REVIEW.md` 在独立评审站复核后走 PR；旧派生索引会按 schema 7 自动重建，原始日志不变。
+
+最后决定：`review` 是至少 5 个曝光会话且零调用的精简排查候选，`keep` 只表示有使用证据，`unexposed` 不表示不需要；目录成本只报名称与描述累计字符，不冒充 token 或确定节省量。历史规格与视觉资产保持冻结，README 旧截图的重复副本已清理。

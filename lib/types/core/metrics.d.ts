@@ -18,9 +18,10 @@ export declare function buildManifest(records: readonly SessionFactRecord[], opt
     builtAt?: number;
     registry?: RegistrySnapshotLite | null;
 }): TelemetryManifest;
-export declare function untriggeredSkills(manifest: TelemetryManifest | null | undefined): {
+export declare function reviewCandidateSkills(manifest: TelemetryManifest | null | undefined): {
     name: string;
     exposures: number;
+    catalogChars: number;
     description: string;
     source: string | null;
 }[];

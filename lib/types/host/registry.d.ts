@@ -47,4 +47,5 @@ export declare function createRegistryTracker(input?: any, now?: () => number): 
     readonly rows: NormalizedRegistryRow[];
     readonly hash: string;
     readonly latest: RegistrySnapshot;
+    readonly all: RegistrySnapshot;
 };

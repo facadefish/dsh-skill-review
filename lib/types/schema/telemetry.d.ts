@@ -7,8 +7,8 @@
  *
  * @module dsh-skill-review/schema
  */
-export declare const TELEMETRY_SPEC_VERSION: "1.0.0";
-export declare const INDEX_SCHEMA_VERSION: 6;
+export declare const TELEMETRY_SPEC_VERSION: "1.1.0";
+export declare const INDEX_SCHEMA_VERSION: 7;
 export type EvidenceKind = 'fact' | 'association' | 'inference' | 'estimate' | 'missing';
 export type EvidenceSource = 'log' | 'capture' | 'registry' | 'path';
 export type EvidenceReason = 'not-captured' | 'unobservable' | 'unavailable';
@@ -261,6 +261,12 @@ export interface SessionSummaryRow {
     readonly capture: CaptureCoverage | null;
     readonly captureEvidence: Evidence;
 }
+export type SkillDisposition = 'keep' | 'repair' | 'review' | 'observe' | 'unexposed';
+export type SkillDispositionReason = 'completed-loads' | 'loads-failed' | 'inactive-catalog' | 'insufficient-catalog' | 'loads-pending' | 'no-catalog-exposure';
+export interface SkillAdvice {
+    readonly disposition: SkillDisposition;
+    readonly reason: SkillDispositionReason;
+}
 export interface SkillAggregateRow {
     readonly name: string;
     readonly description: string;
@@ -269,7 +275,9 @@ export interface SkillAggregateRow {
     readonly sourceKind: 'fact' | 'inference' | 'missing';
     readonly sourceEvidence: Evidence;
     readonly provider: string | null;
+    readonly registered: boolean;
     readonly exposures: number;
+    readonly catalogChars: number;
     readonly sessions: number;
     readonly inCatalogTriggeredSessions: number;
     readonly outsideCatalogLoads: number;
@@ -283,6 +291,7 @@ export interface SkillAggregateRow {
     readonly tokensAvg: number | null;
     readonly triggerRate: RatioValue | null;
     readonly failureRate: RatioValue | null;
+    readonly advice: SkillAdvice;
 }
 export interface ManifestTotals {
     readonly sessions: number;

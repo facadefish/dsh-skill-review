@@ -10,7 +10,7 @@ const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.ur
 test('插件身份与默认值', () => {
   assert.equal(PLUGIN_ID, 'dsh-skill-review')
   assert.equal(PLUGIN_VERSION, '1.1.0')
-  assert.equal(SCHEMA_VERSION, 6)
+  assert.equal(SCHEMA_VERSION, 7)
   assert.equal(DEFAULTS.capture.enabled, true)
   assert.equal('ai' in DEFAULTS, false)
   assert.equal(DEFAULTS.index.autoRefresh, true)

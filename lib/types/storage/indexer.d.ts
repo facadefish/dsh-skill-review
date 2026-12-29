@@ -30,7 +30,7 @@ export interface IndexerOptions {
         warn?: (m: string) => void;
         error?: (m: string) => void;
     } | null;
-    registryProvider?: () => RegistrySnapshotLite | null;
+    registryProvider?: () => RegistrySnapshotLite | null | Promise<RegistrySnapshotLite | null>;
     estimateTokens?: ((text: string) => number | null) | null;
     now?: () => number;
 }
@@ -49,7 +49,7 @@ export declare function createIndexer(options: IndexerOptions): {
     status: () => {
         ready: boolean;
         state: string;
-        schemaVersion: 6;
+        schemaVersion: 7;
         builtAt: number | null;
         captureSince: number | null;
         sessions: number;

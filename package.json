@@ -1,7 +1,7 @@
 {
   "name": "dsh-skill-review",
   "version": "1.1.0",
-  "description": "Local-first, drill-down skill telemetry & deterministic workflow suite for DeepSeek Harness (DSH): core fact engine, SQLite index, live sidebar companion, and standalone CLI.",
+  "description": "Local-first skill usage efficiency suite for DeepSeek Harness (DSH): explainable skill dispositions, catalog costs, SQLite index, live workbench, and standalone CLI.",
   "keywords": [
     "dsh",
     "dsh-plugin",

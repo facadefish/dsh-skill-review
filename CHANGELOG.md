@@ -58,6 +58,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- 技能五档决策支持：`keep` / `repair` / `review` / `observe` / `unexposed`，由 `classifySkill()` 按公开阈值稳定生成；至少 5 个曝光会话且零调用才进入精简候选。
+- 技能行新增 `registered`、`catalogChars` 与 `advice`，当前注册表独有技能也进入清单；宿主索引使用各 cwd 注册快照并集，首轮等待快照完成。
+- 总览改为行动队列，技能列表支持分档筛选与目录成本排序；报告、CLI、Cordis Service 和只读 Agent 工具使用同一口径。
+- 新增 `docs/decisions/2026-12-30-skill-disposition.md`，记录规则、边界与 GPT 方案评审。
+
 ### Fixed
 
 - 完成 DSH `0.3.0-rc.4` 源码契约审计；入口新增 Cordis 实际读取的 Standard Schema `Config`，保留 `ConfigSchema` 兼容既有消费者，配置归一化在真实加载路径生效。
@@ -86,6 +93,10 @@
 
 ### Changed
 
+- `INDEX_SCHEMA_VERSION` 从 6 升为 7；`/overview` 契约改为 `summary / queues / rules`，Cordis Service 以 `getReviewCandidates()` 取代 `getUntriggered()`，Agent 工具以 `review` action 取代 `untriggered`。
+- `untriggered` 诊断 Prompt kind 保留兼容名称，但只接收 `review` 档并携带目录字符；报告从遥测账本改为技能分档与精简候选。
+- README 双语、架构、兼容性、仓库规则、评审清单与宿主元数据统一到技能使用效率目标。
+
 - 记录不再落盘整条 `plans` / `todoWrites` / `assistant` / `users` 事件线，也不再返回 `modelSelections` / `titles` / `firstUserText` / `lastUserText` / `tools`：前四类只用于给实例拍「当时」快照，整条落盘等于同一事实存两遍；后五类没有消费者。
 - `counts` 由 16 个字段收到 10 个：删 `steps`、`republish`、`pending`、`unobservableCatalogLoads`、`results`、`instances`（后两个是数组长度，纯派生）。
 - 清单行删 `captured`、`steps`、`pending`、`noActivity`、`pendingActivity`、`unobservableCatalogLoads`；技能行删 `exposureSessions`、`catalogExposures`、`injectionDuplicates`、`emptyContent`、`noActivity`、`versions`、`firstSeen`、`lastSeen`、`msAvg`、`triggered`（零消费者，或有同义字段）。
@@ -99,6 +110,9 @@
 - `sha256` 只留 `lib/text.js` 一处，`registry.js` / `catalog.js` / `capture.js` 改为 import；`parse.js` 不再中转导出 `text.js` 与 `catalog.js` 的函数。
 
 ### Removed
+
+- 总览旧遥测 KPI、周趋势和项目分布；单技能页周趋势、共同加载和 token 均值模块；技能列表次级重复加载与 token 列。
+- README 中已不再代表现行界面的五张截图，原始视觉基线仍保存在冻结规格资产中。
 
 - `counts.republish`：与 `catalogRevisions` 是同一个数的两种偏移（后者 = 前者 + 1），总览上的「重复发布」卡片与表格里的「目录版本」就是这一对。现在只留 `catalogRevisions`，需要「重发几次」时由 `catalogRevisions - 1` 推导。
 - 清单行上的 `caps` 字段（客户端零引用，只有测试断言它）。

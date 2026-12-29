@@ -63,7 +63,7 @@ export interface IndexerOptions {
   maxSessions?: number
   parallelWorkers?: number
   logger?: { info?: (m: string) => void; warn?: (m: string) => void; error?: (m: string) => void } | null
-  registryProvider?: () => RegistrySnapshotLite | null
+  registryProvider?: () => RegistrySnapshotLite | null | Promise<RegistrySnapshotLite | null>
   estimateTokens?: ((text: string) => number | null) | null
   now?: () => number
 }
@@ -244,7 +244,7 @@ export function createIndexer(options: IndexerOptions) {
     cancelRequested = false
 
     const db = getStore()
-    const registry = registryProvider()
+    const registry = await registryProvider()
     const allLogs = adapter.listLogs(sessionsRoot)
     const targetLogs = maxSessions > 0 && allLogs.length > maxSessions ? allLogs.slice(-maxSessions) : allLogs
     currentJob.total = targetLogs.length

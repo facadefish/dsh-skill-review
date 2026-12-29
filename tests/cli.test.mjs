@@ -36,7 +36,7 @@ test('CLI audit 支持 md/json/html 导出且 --fail-on-failures 在存在失败
   const outHtml = path.join(TMP, 'report.html')
 
   execFileSync(process.execPath, [CLI, 'audit', '--sessions', CORPUS, '--format', 'md', '--out', outMd])
-  assert.ok(fs.readFileSync(outMd, 'utf8').includes('# DSH 技能使用事实报告'))
+  assert.ok(fs.readFileSync(outMd, 'utf8').includes('# DSH 技能审查报告'))
 
   execFileSync(process.execPath, [CLI, 'audit', '--sessions', CORPUS, '--format', 'html', '--locale', 'en', '--out', outHtml])
   assert.ok(fs.readFileSync(outHtml, 'utf8').includes('<!doctype html>'))

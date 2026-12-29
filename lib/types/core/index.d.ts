@@ -13,6 +13,7 @@ export * from './instances.js';
 export * from './parse.js';
 export * from './record.js';
 export * from './metrics.js';
+export * from './recommendations.js';
 export * from './diff.js';
 export * from './prompts.js';
 export * from './report.js';

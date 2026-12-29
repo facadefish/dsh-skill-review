@@ -51,7 +51,7 @@ CI 矩阵见 `.github/workflows/ci.yml`：两个操作系统 × Node 24，单并
 ## 4. 数据格式
 
 - 会话日志：`session.v4.jsonl.zstd` / `session.v5.jsonl.zstd`，**多帧** zstd；解码器按 RFC 8878 结构化帧头扫描流式逐帧解压，免疫载荷内嵌假魔数与 EOF 残帧，坏行只计数不丢整份。
-- 索引 schema：`INDEX_SCHEMA_VERSION = 6`（`node:sqlite` WAL + FTS5 + `PRAGMA application_id` / `user_version`）。schema 不一致的旧库视为不可读，下次刷新全量重建，不做跨版本迁移。
+- 索引 schema：`INDEX_SCHEMA_VERSION = 7`（`node:sqlite` WAL + FTS5 + `PRAGMA application_id` / `user_version`）。schema 不一致的旧库视为不可读，下次刷新全量重建，不做跨版本迁移。
 - 旁路采集：追加写入 `<dataDir>/capture/<sessionId>.jsonl`；仅采集会话（尚无 `.jsonl.zst` 日志）会在增量索引中保留，不会被清理裁剪。
 
 ## 5. 从旧版升级
@@ -81,7 +81,7 @@ v0.2.0 起包名、插件 id、API 前缀与数据目录全部改为 `dsh-skill-
 | 任意 | 任意 | 显式配置了 `dataDir` 时完全不接管：自定义路径优先 |
 
 - 复制失败（磁盘满、权限不足等）时插件回退到旧目录继续读写，并在宿主日志 `warn` 记 `legacy data dir migration failed (<code>)`，下次启动再试。
-- 接管不搬运旧版 JSON 缓存：新索引库 `index.sqlite`（`INDEX_SCHEMA_VERSION = 6`）会在后台增量重建。
+- 接管不搬运旧版 JSON 缓存：新索引库 `index.sqlite`（`INDEX_SCHEMA_VERSION = 7`）会在后台增量重建。
 
 ## 6. 版本支持与运行期能力探测
 

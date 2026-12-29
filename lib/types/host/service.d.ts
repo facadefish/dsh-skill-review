@@ -6,7 +6,7 @@
  * skill telemetry facts without touching raw session logs.
  */
 import type { TelemetryManifest, SessionFactRecord } from '../schema/telemetry.js';
-import { untriggeredSkills } from '../core/metrics.js';
+import { reviewCandidateSkills } from '../core/metrics.js';
 import { buildCompareView, buildOverview, buildSkillProfile, buildSkills, buildSessionView, type ViewQuery } from '../core/views.js';
 import { buildDiagnosticPrompt, type DiagnosticTemplateKind } from '../core/prompts.js';
 import type { createIndexer } from '../storage/indexer.js';
@@ -19,7 +19,7 @@ export interface SkillReviewService {
     getSkill(name: string, query?: ViewQuery): ReturnType<typeof buildSkillProfile> | null;
     getSession(id: string): SessionFactRecord | null;
     getSessionView(id: string): ReturnType<typeof buildSessionView> | null;
-    getUntriggered(): ReturnType<typeof untriggeredSkills>;
+    getReviewCandidates(): ReturnType<typeof reviewCandidateSkills>;
     compareWindows(query?: Parameters<typeof buildCompareView>[2]): ReturnType<typeof buildCompareView> | null;
     buildPrompt(kind: DiagnosticTemplateKind, opts?: {
         skill?: string;
