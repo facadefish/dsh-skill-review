@@ -131,6 +131,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
   })
 
   const registry = createRegistryTracker(skillsService)
+  let initialRegistryReady: Promise<unknown> = Promise.resolve()
   const knownCwds = new Set<string>([process.cwd()])
   const rememberCwd = (cwd: unknown) => {
     if (typeof cwd !== 'string' || !cwd.trim()) return
@@ -157,7 +158,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     maxSessions: config.index.maxSessions,
     parallelWorkers: config.index.parallelWorkers,
     logger,
-    registryProvider: () => registry.latest,
+    registryProvider: () => initialRegistryReady.then(() => registry.all),
     estimateTokens: text => estimateTokensOf(tokenMeter, text),
   })
 
@@ -235,7 +236,7 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     webServer: ctx?.webServer,
     connection: () => admitRef.current ?? connectionRef.current,
     clientModules,
-    registryProvider: () => registry.latest,
+    registryProvider: () => registry.all,
     isAgentToolRegistered: () => disposeAgentTool !== null,
     updateRuntimeConfig,
     logger,
@@ -294,12 +295,18 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     const refresh = (session?: any) => {
       const cwd = session?.cwd ?? session?.header?.cwd ?? process.cwd()
       rememberCwd(cwd)
-      void refreshRegistry(cwd).catch(err => warn(`registry snapshot failed: ${err?.message ?? err}`))
+      return refreshRegistry(cwd).catch(err => warn(`registry snapshot failed: ${err?.message ?? err}`))
     }
-    refresh()
+    initialRegistryReady = refresh()
     for (const delay of REGISTRY_RETRY_MS) {
       const t = setTimeout(() => {
-        if (registry.rows.length === 0) refresh()
+        if (registry.rows.length > 0) return
+        const before = registry.all.hash
+        void refresh()
+          .then(() => indexer.waitForIdle())
+          .then(() => {
+            if (registry.all.hash !== before) indexer.refresh('incremental')
+          })
       }, delay)
       t.unref?.()
       timers.push(t)
@@ -317,10 +324,10 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
       if (timer !== null) return
       timer = setTimeout(() => {
         timer = null
-        const before = registry.hash
+        const before = registry.all.hash
         void Promise.all([...knownCwds].map(cwd => refreshRegistry(cwd)))
           .then(() => {
-            if (registry.hash === before) return undefined
+            if (registry.all.hash === before) return undefined
             return indexer.waitForIdle().then(() => indexer.refresh('incremental'))
           })
           .catch(err => warn(`skills/change refresh failed: ${err?.message ?? err}`))
@@ -492,6 +499,6 @@ export {
   snapshotRegistry,
 } from './registry.ts'
 export { createIndexer, safeId, sessionFile } from '../storage/indexer.ts'
-export { untriggeredSkills } from '../core/metrics.ts'
+export { reviewCandidateSkills } from '../core/metrics.ts'
 export { SkillReviewStore, SQLITE_APPLICATION_ID } from '../storage/sqlite-store.ts'
 export { createSkillReviewService } from './service.ts'

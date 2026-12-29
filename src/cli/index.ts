@@ -113,13 +113,19 @@ export function runCli(argv: string[] = process.argv.slice(2)): number {
       completed: manifest.totals.completed,
       catalogChars: manifest.totals.chars,
       injectedChars: manifest.totals.injectedChars,
-      untriggeredCount: manifest.skills.filter(s => s.exposures > 0 && s.sessions === 0).length,
+      dispositions: manifest.skills.reduce<Record<string, number>>((counts, row) => {
+        counts[row.advice.disposition] = (counts[row.advice.disposition] ?? 0) + 1
+        return counts
+      }, {}),
+      reviewCatalogChars: manifest.skills
+        .filter(row => row.advice.disposition === 'review')
+        .reduce((sum, row) => sum + row.catalogChars, 0),
     }
     if (flags.json) {
       console.log(JSON.stringify(out, null, 2))
     } else {
       console.log(
-        `Sessions: ${out.sessions} (unreadable: ${out.unreadable}) | Skills: ${out.skills} (untriggered: ${out.untriggeredCount}) | Loads: ${out.loads} (+${out.userLoads} user) | Failures: ${out.failures}/${out.completed} | Chars: ${out.catalogChars} catalog / ${out.injectedChars} injected`,
+        `Sessions: ${out.sessions} (unreadable: ${out.unreadable}) | Skills: ${out.skills} (review: ${out.dispositions.review ?? 0}, repair: ${out.dispositions.repair ?? 0}, keep: ${out.dispositions.keep ?? 0}) | Loads: ${out.loads} (+${out.userLoads} user) | Failures: ${out.failures}/${out.completed} | Review catalog chars: ${out.reviewCatalogChars}`,
       )
     }
     return 0

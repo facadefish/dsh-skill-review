@@ -375,24 +375,20 @@ test('有状态渲染与交互断言：主工作台/配置卡正常渲染内容�
       })
     }
     return makeRes({
-      kpis: {
-        sessions: 4,
-        sessionsWithSkillActivity: 4,
+      summary: {
         skills: 2,
-        loads: 4,
-        userLoads: 0,
-        failures: 1,
-        completed: 4,
-        duplicates: 1,
-        catalogChars: 386,
-        triggerRate: { numerator: 3, denominator: 4, value: 0.75 },
-        failureRate: { numerator: 1, denominator: 4, value: 0.25 },
+        registered: 2,
+        counts: { keep: 1, repair: 0, review: 1, observe: 0, unexposed: 0 },
+        reviewCatalogChars: 120,
       },
-      totals: { skills: 5, injectedChars: 1200 },
-      topSkills: [{ name: 'alpha', loads: 3, exposures: 2, sessions: 2, failures: 0 }],
-      untriggered: [{ name: 'delta', exposures: 1 }],
-      trend: [],
-      labels: {},
+      queues: {
+        keep: [{ name: 'alpha', loads: 3, userLoads: 0, exposures: 2, sessions: 2, failures: 0, advice: { disposition: 'keep', reason: 'completed-loads' } }],
+        repair: [],
+        review: [{ name: 'delta', loads: 0, userLoads: 0, exposures: 5, catalogChars: 120, advice: { disposition: 'review', reason: 'inactive-catalog' } }],
+        unexposed: [],
+      },
+      rules: { minExposureSessions: 5 },
+      totals: { skills: 2, injectedChars: 1200 },
     })
   }
 
@@ -404,7 +400,7 @@ test('有状态渲染与交互断言：主工作台/配置卡正常渲染内容�
   React.__beginRender()
   const tree1 = renderTree(React.createElement(mod.__test__.MainWorkspace, { lang: 'zh', t }))
   const text1 = collectText(tree1).join(' ')
-  assert.ok(text1.includes('技能使用事实台'), `主工作台应渲染标题，实际：${text1.slice(0, 120)}`)
+  assert.ok(text1.includes('技能使用效率'), `主工作台应渲染标题，实际：${text1.slice(0, 120)}`)
   assertNoBanned(text1, 'MainWorkspace.render')
 
   // Open settings modal via clicking settings button and assert Export JSON href
@@ -563,7 +559,7 @@ test('P1-2：开启 http.requireToken 后，UI 401 展示解锁卡片，解锁�
     return {
       ok: true,
       status: 200,
-      text: async () => JSON.stringify({ ok: true, kpis: { sessions: 4 }, totals: { skills: 2 }, topSkills: [], untriggered: [], trend: [], labels: {} }),
+      text: async () => JSON.stringify({ ok: true, summary: { counts: {} }, queues: {}, totals: { skills: 2 } }),
       json: async () => ({ ok: true }),
     }
   }

@@ -257,8 +257,9 @@ export const PRECISION_CSS = `
 .dsr-evidence[data-kind="missing"] { color: var(--dsr-text-3); background: var(--dsr-surface-2); }
 
 /* Tables */
-.dsr-table-wrap { overflow-x: auto; width: 100%; }
-.dsr-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dsr-table-wrap { overflow: auto; width: 100%; }
+.dsr-table-wrap:focus-visible { outline: 2px solid var(--dsr-brand); outline-offset: 2px; }
+.dsr-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
 .dsr-table th {
   text-align: left;
   font-size: 11px;
@@ -270,12 +271,16 @@ export const PRECISION_CSS = `
   border-bottom: 1px solid var(--dsr-border);
   white-space: nowrap;
 }
-.dsr-table td {
+.dsr-table thead th { position: sticky; inset-block-start: 0; z-index: 1; background: var(--dsr-surface); }
+.dsr-table td, .dsr-table tbody th {
   padding: 9px 10px;
   border-bottom: 1px solid var(--dsr-border);
   vertical-align: middle;
 }
-.dsr-table tr:last-child td { border-bottom: none; }
+.dsr-table tbody th { font-size: 12.5px; text-transform: none; letter-spacing: normal; color: var(--dsr-text); }
+.dsr-table tr:last-child td, .dsr-table tr:last-child th { border-bottom: none; }
+.dsr-cell-description { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.dsr-cell-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .dsr-table tbody tr:hover { background: var(--dsr-surface-hover); }
 .dsr-num { text-align: right; font-family: var(--dsr-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dsr-link {

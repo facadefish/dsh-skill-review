@@ -45,12 +45,12 @@ export function buildDiagnosticPrompt(
 
   if (kind === 'untriggered') {
     const rows = input.skill
-      ? [input.skill]
-      : (input.manifest?.skills ?? []).filter(s => s.exposures > 0 && s.sessions === 0).slice(0, 15)
+      ? input.skill.advice.disposition === 'review' ? [input.skill] : []
+      : (input.manifest?.skills ?? []).filter(s => s.advice.disposition === 'review').slice(0, 15)
     const dataPayload = rows.map(r => ({
       name: sanitizePromptField(r.name, 80),
       exposures: r.exposures,
-      sessions: r.sessions,
+      catalogChars: r.catalogChars,
       source: sanitizePromptField(r.source ?? 'unknown', 60),
       description: sanitizePromptField(r.description, 140),
     }))
@@ -142,25 +142,23 @@ export function buildDiagnosticPrompt(
 
   // catalog-budget
   const totals = input.manifest?.totals
-  const topDuplicates = (input.manifest?.skills ?? [])
-    .filter(s => s.duplicates > 0 || (s.charsAvg ?? 0) > 6000)
+  const reviewCandidates = (input.manifest?.skills ?? [])
+    .filter(s => s.advice.disposition === 'review')
     .slice(0, 12)
     .map(s => ({
       name: sanitizePromptField(s.name, 80),
-      loads: s.loads,
-      duplicates: s.duplicates,
-      charsAvg: s.charsAvg ?? null,
-      tokensAvgEst: s.tokensAvg ?? null,
+      exposures: s.exposures,
+      catalogChars: s.catalogChars,
     }))
   const dataBlock = JSON.stringify(
     {
       totals: {
         sessions: totals?.sessions ?? 0,
-        catalogChars: totals?.chars ?? 0,
-        injectedChars: totals?.injectedChars ?? 0,
-        loads: totals?.loads ?? 0,
+        reviewCatalogChars: (input.manifest?.skills ?? [])
+          .filter(s => s.advice.disposition === 'review')
+          .reduce((sum, row) => sum + row.catalogChars, 0),
       },
-      candidates: topDuplicates,
+      candidates: reviewCandidates,
     },
     null,
     2,
@@ -176,7 +174,7 @@ export function buildDiagnosticPrompt(
         '```',
         '',
         'Task constraints:',
-        '1. Review whether large skills can move reference material into sub-files loaded on demand.',
+        '1. Review catalog entries that are repeatedly injected but never used; propose disabling, narrowing, or clarifying them.',
         '2. Propose edits without modifying files until I confirm.',
       ].join('\n')
     : [
@@ -189,8 +187,8 @@ export function buildDiagnosticPrompt(
         '```',
         '',
         '处理约束：',
-        '1. 核查大体积技能是否可将参考资料拆分到按需读取的子文件中。',
-        '2. 仅输出拆分方案，经我确认后再改动文件。',
+        '1. 核查反复注入目录但从未使用的技能，提出停用、收窄适用范围或澄清描述的方案。',
+        '2. 仅输出候选方案，经我确认后再改动文件。',
       ].join('\n')
   return { kind, title: isEn ? 'Catalog budget review prompt' : '目录与注入体积核查提示词', prompt }
 }

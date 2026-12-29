@@ -4,6 +4,7 @@ export interface ViewQuery {
     to?: string | number | null;
     project?: string | null;
     source?: string | null;
+    disposition?: string | null;
     excludeSubagents?: string | boolean | null;
     q?: string | null;
     sort?: string | null;
@@ -24,51 +25,28 @@ export declare function buildOverview(manifest: TelemetryManifest | null | undef
         project: string | null;
         excludeSubagents: boolean;
     };
-    kpis: {
-        sessions: number;
-        sessionsWithSkillActivity: number;
+    summary: {
         skills: number;
-        catalogMessages: number;
-        loads: number;
-        userLoads: number;
-        completed: number;
-        failures: number;
-        duplicates: number;
-        catalogChars: number;
-        exposureSessions: number;
-        inCatalogTriggeredSessions: number;
-        triggeredSessions: number;
-        triggerRate: import("./index.js").RatioValue | null;
-        failureRate: import("./index.js").RatioValue | null;
+        registered: number;
+        counts: {
+            keep: number;
+            repair: number;
+            review: number;
+            observe: number;
+            unexposed: number;
+        };
+        reviewCatalogChars: number;
     };
-    labels: {
-        triggerRate: string;
-        failureRate: string;
-        skills: string;
-        duplicate: string;
-        sessions: string;
+    queues: {
+        review: import("./index.js").SkillAggregateRow[];
+        repair: import("./index.js").SkillAggregateRow[];
+        keep: import("./index.js").SkillAggregateRow[];
+        unexposed: import("./index.js").SkillAggregateRow[];
     };
-    trend: {
-        week: string;
-        sessions: number;
-        loads: number;
-        failures: number;
-    }[];
-    topSkills: import("./index.js").SkillAggregateRow[];
-    untriggered: {
-        name: string;
-        exposures: number;
-        description: string;
-        source: string | null;
-    }[];
-    projectBreakdown: {
-        project: string;
-        sessions: number;
-        loads: number;
-        failures: number;
-    }[];
+    rules: {
+        minExposureSessions: 5;
+    };
     projects: string[];
-    summary: string;
     totals: import("./index.js").ManifestTotals | null;
     builtAt: number | null;
 };
@@ -83,6 +61,9 @@ export declare function buildSkills(manifest: TelemetryManifest | null | undefin
     rows: import("./index.js").SkillAggregateRow[];
     total: number;
     builtAt: number | null;
+    rules: {
+        minExposureSessions: 5;
+    };
     labels: {
         exposures: string;
         sessions: string;
@@ -90,28 +71,20 @@ export declare function buildSkills(manifest: TelemetryManifest | null | undefin
 };
 export declare function buildSkillProfile(manifest: TelemetryManifest | null | undefined, recordsById: RecordLookup | Map<string, SessionFactRecord>, name: string, query?: ViewQuery): {
     row: import("./index.js").SkillAggregateRow;
-    sources: (string | undefined)[];
     sessions: (SessionSummaryRow & {
         inCatalog: boolean;
         loaded: boolean;
         skillLoads: number;
     })[];
     instances: Record<string, unknown>[];
-    coParticipants: {
-        name: string;
-        sessions: number;
-        share: number | null;
-    }[];
     revisions: import("./diff.js").SkillCatalogRevisionItem[];
     failureReasons: {
         reason: string;
         count: number;
     }[];
-    trend: {
-        week: string;
-        loads: number;
-        failures: number;
-    }[];
+    rules: {
+        minExposureSessions: 5;
+    };
     summary: string;
     evidence: {
         evidence: Evidence;

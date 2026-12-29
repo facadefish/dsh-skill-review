@@ -56,7 +56,7 @@ export function MainWorkspace(props: {
   // View-local filters
   const [ovProject, setOvProject] = useState('')
   const [ovExcludeSubagents, setOvExcludeSubagents] = useState(false)
-  const [skillSort, setSkillSort] = useState('loads')
+  const [skillSort, setSkillSort] = useState('action')
   const [compareSplitAt, setCompareSplitAt] = useState('')
   const [compareSkill, setCompareSkill] = useState('')
 

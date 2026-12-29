@@ -11,7 +11,6 @@ import {
   UNOBSERVABLE,
   instanceSentences,
   num,
-  overviewSummary,
   profileSummary,
   ratio,
   sessionSummary,
@@ -62,10 +61,8 @@ test('取不到的数显式写「不可获得」，不写 0', () => {
   assert.equal(num(Infinity), UNAVAILABLE)
 })
 
-test('四个模板句都不含禁词，缺值走显式占位', () => {
+test('三个模板句都不含禁词，缺值走显式占位', () => {
   const texts = [
-    overviewSummary({ sessions: 48, skills: 84, triggers: 22, loads: 32, failures: 0 }),
-    overviewSummary({}),
     profileSummary({ exposures: 3, sessions: 2, loads: 2, failures: 0 }),
     profileSummary({}),
     sessionSummary({ turns: 12, skills: 3, loads: 4, failures: 1 }),
@@ -75,11 +72,6 @@ test('四个模板句都不含禁词，缺值走显式占位', () => {
     assert.deepEqual(scanBanned(text), [], text)
     assertNoBanned(text)
   }
-  assert.equal(
-    overviewSummary({ sessions: 48, skills: 84, triggers: 22, loads: 32, failures: 0 }),
-    '48 个会话、84 个技能出现候选目录；触发 22 次、加载 32 次（失败 0 次）。',
-  )
-  assert.equal(overviewSummary({}), '不可获得 个会话、不可获得 个技能出现候选目录；触发 不可获得 次、加载 不可获得 次（失败 不可获得 次）。')
   assert.equal(
     profileSummary({ exposures: 3, sessions: 2, loads: 2, failures: 0 }),
     '在 3 个会话曝光，2 个会话触发；加载 2 次，失败 0 次。',
@@ -127,7 +119,7 @@ test('实例五段句：成功、失败、未完成三种形态都不含禁词',
 
 test('禁词闸门对模板是活的（反例必须被抓）', () => {
   // 进化测试：如果有人往模板里塞因果词，闸门必须报出来
-  const poisoned = overviewSummary({ sessions: 1, skills: 1, triggers: 1, loads: 1, failures: 0 }) + '因为缓存命中'
+  const poisoned = profileSummary({ exposures: 1, sessions: 1, loads: 1, failures: 0 }) + '因为缓存命中'
   assert.deepEqual(scanBanned(poisoned), ['因为'])
-  assert.throws(() => assertNoBanned(poisoned, 'overviewSummary'))
+  assert.throws(() => assertNoBanned(poisoned, 'profileSummary'))
 })

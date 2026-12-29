@@ -225,8 +225,9 @@ test('Gate 6b：Cordis Service、可选只读 Agent Tool、实时 /config、/com
   const svc = provided.get('skillReview')
   assert.ok(svc, '应通过 ctx.provide 暴露 skillReview 服务')
   assert.equal(svc.isReady(), true)
-  assert.equal(svc.getOverview().kpis.sessions, 4)
-  assert.ok(svc.getUntriggered().length >= 2)
+  assert.equal(svc.getOverview().totals.sessions, 4)
+  assert.equal(svc.getOverview().summary.skills, 5)
+  assert.equal(svc.getReviewCandidates().length, 0)
 
   // 2. Agent Tool disabled by default, enabled live via POST /config without restart
   assert.equal(registeredTools.length, 0, 'Agent Tool 默认必须关闭')
@@ -239,7 +240,7 @@ test('Gate 6b：Cordis Service、可选只读 Agent Tool、实时 /config、/com
   assert.equal(cfgRes.json.config.agentTool.enabled, true)
   assert.equal(registeredTools.length, 1, '开启后应即时注册只读工具 skill_review_facts')
   const toolVal = await registeredTools[0].execute({ action: 'overview' })
-  assert.equal(toolVal.kpis.sessions, 4)
+  assert.equal(toolVal.summary.skills, 5)
   const renderedBlocks = registeredTools[0].output.render({ action: 'overview' }, toolVal)
   assert.ok(Array.isArray(renderedBlocks) && renderedBlocks[0]?.type === 'text')
 
@@ -278,7 +279,7 @@ test('Gate 6b：Cordis Service、可选只读 Agent Tool、实时 /config、/com
 test('B2：JSON 脱敏报告对 source 等全部字符串字段过 redactText，不泄漏本机盘符路径', () => {
   const fakeManifest = {
     specVersion: '1.0.0',
-    schemaVersion: 6,
+    schemaVersion: 7,
     builtAt: Date.now(),
     captureSince: null,
     registryHash: null,
@@ -293,6 +294,9 @@ test('B2：JSON 脱敏报告对 source 等全部字符串字段过 redactText，
         sourceKind: 'fact',
         sourceEvidence: { kind: 'fact', source: 'log', reason: null, at: null },
         provider: 'filesystem',
+        registered: true,
+        catalogChars: 20,
+        advice: { disposition: 'observe', reason: 'insufficient-catalog' },
         exposures: 1,
         sessions: 0,
         inCatalogTriggeredSessions: 0,
@@ -331,7 +335,7 @@ test('B3：catalogDiff 按 update:true 替换 + update:false 合并重放有效�
     entries: entries.map(name => ({ name, description: `desc-${name}` })),
   })
   const makeShell = (id, createdAt, catalogs) => ({
-    schemaVersion: 6,
+    schemaVersion: 7,
     session: { id, title: id, cwd: '', project: 'p', createdAt, updatedAt: createdAt + 100, origin: null, parent: null, depth: 0, agentPreset: null, isSeeded: false, subagent: false, harness: 'dsh' },
     revision: { mtimeMs: createdAt + 100, sizeBytes: 10 },
     counts: { events: 1, turns: 1, catalogMessages: catalogs.length, catalogChars: 40, loads: 0, userLoads: 0, completed: 0, failures: 0, duplicates: 0, outsideCatalogLoads: 0 },
@@ -389,6 +393,7 @@ test('Prompt 注入防护：恶意技能名/描述不得破坏围栏或泄漏本
     tokensAvg: null,
     triggerRate: null,
     failureRate: null,
+    advice: { disposition: 'review', reason: 'inactive-catalog' },
   }
   const out = buildDiagnosticPrompt('untriggered', { skill: malicious, locale: 'en' })
   assert.ok(!out.prompt.includes('C:\\Users\\secret'), 'Prompt 不得泄漏本机路径')
@@ -473,7 +478,7 @@ test('存储与宿主健壮性：SQLite 损坏行重解析、事务回滚不留�
   const { SkillReviewStore } = await import('../lib/index.js')
   const memStore = new SkillReviewStore(':memory:')
   const ghostRec = {
-    schemaVersion: 6,
+    schemaVersion: 7,
     session: { id: 'ghost-1', title: 'ghost', cwd: '', project: 'p', createdAt: 1, updatedAt: 1, origin: null, parent: null, depth: 0, agentPreset: null, isSeeded: false, subagent: false, harness: 'dsh' },
     revision: { mtimeMs: 1, sizeBytes: 1 },
     counts: { events: 0, turns: 0, catalogMessages: 0, catalogChars: 0, loads: 0, userLoads: 0, completed: 0, failures: 0, duplicates: 0, outsideCatalogLoads: 0 },

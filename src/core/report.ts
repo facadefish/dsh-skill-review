@@ -58,7 +58,7 @@ export function redactDeep<T>(input: T): { value: T; replacements: number; clean
 
 export function buildRedactedJsonReport(manifest: TelemetryManifest) {
   const rawBody = {
-    specVersion: manifest.specVersion ?? '1.0.0',
+    specVersion: manifest.specVersion ?? '1.1.0',
     schemaVersion: manifest.schemaVersion,
     exportedAt: Date.now(),
     totals: manifest.totals,
@@ -66,23 +66,22 @@ export function buildRedactedJsonReport(manifest: TelemetryManifest) {
       name: s.name,
       source: s.source,
       sourceKind: s.sourceKind,
+      registered: s.registered,
       exposures: s.exposures,
+      catalogChars: s.catalogChars,
       sessions: s.sessions,
       inCatalogTriggeredSessions: s.inCatalogTriggeredSessions,
-      outsideCatalogLoads: s.outsideCatalogLoads,
       loads: s.loads,
       userLoads: s.userLoads,
       completed: s.completed,
       failures: s.failures,
-      duplicates: s.duplicates,
-      charsAvg: s.charsAvg,
-      tokensAvg: s.tokensAvg,
       triggerRate: s.triggerRate,
       failureRate: s.failureRate,
+      advice: s.advice,
     })),
-    untriggered: manifest.skills
-      .filter(s => s.exposures > 0 && s.sessions === 0)
-      .map(s => ({ name: s.name, exposures: s.exposures, source: s.source })),
+    reviewCandidates: manifest.skills
+      .filter(s => s.advice.disposition === 'review')
+      .map(s => ({ name: s.name, exposures: s.exposures, catalogChars: s.catalogChars, source: s.source })),
   }
   const { value, replacements, clean } = redactDeep(rawBody)
   return {
@@ -131,33 +130,38 @@ export function buildRedactedSessionReport(record: SessionFactRecord | null) {
 export function buildMarkdownReport(manifest: TelemetryManifest, locale: 'zh' | 'en' = 'zh'): string {
   const isEn = locale === 'en'
   const t = manifest.totals
-  const untriggered = manifest.skills.filter(s => s.exposures > 0 && s.sessions === 0)
-  const topSkills = manifest.skills.slice(0, 20)
+  const review = manifest.skills.filter(s => s.advice.disposition === 'review')
+  const labels = isEn
+    ? { keep: 'Used', repair: 'Repair', review: 'Review', observe: 'Observe', unexposed: 'Unexposed' }
+    : { keep: '有使用证据', repair: '修复', review: '精简候选', observe: '继续观察', unexposed: '未曝光' }
+  const counts = manifest.skills.reduce<Record<string, number>>((out, row) => {
+    out[row.advice.disposition] = (out[row.advice.disposition] ?? 0) + 1
+    return out
+  }, {})
 
   const lines: string[] = [
-    isEn ? '# DSH Skill Telemetry Report (Redacted)' : '# DSH 技能使用事实报告（已脱敏）',
+    isEn ? '# DSH Skill Review Report (Redacted)' : '# DSH 技能审查报告（已脱敏）',
     '',
     `- ${isEn ? 'Built at' : '索引时间'}: ${new Date(manifest.builtAt).toISOString()}`,
     `- ${isEn ? 'Sessions' : '会话数'}: ${t.sessions}`,
-    `- ${isEn ? 'Skills seen in catalog / loads' : '技能数'}: ${t.skills}`,
-    `- ${isEn ? 'Model loads' : '模型加载'}: ${t.loads} (${isEn ? 'User explicit' : '用户显式'}: ${t.userLoads}, ${isEn ? 'Failures' : '失败'}: ${t.failures}/${t.completed})`,
-    `- ${isEn ? 'Catalog chars / Injected chars' : '目录字符 / 正文注入字符'}: ${t.chars} / ${t.injectedChars}`,
+    `- ${isEn ? 'Skills / current registry' : '技能数 / 当前注册表'}: ${manifest.skills.length} / ${manifest.skills.filter(s => s.registered).length}`,
+    `- ${isEn ? 'Dispositions' : '分档'}: ${Object.entries(counts).map(([key, count]) => `${labels[key as keyof typeof labels]} ${count}`).join(', ')}`,
+    `- ${isEn ? 'Review-candidate catalog chars' : '精简候选目录字符'}: ${review.reduce((sum, row) => sum + row.catalogChars, 0)}`,
     '',
-    isEn ? '## Top Skills' : '## 技能明细（Top 20）',
+    isEn ? '## Skill dispositions' : '## 技能分档',
     '',
     isEn
-      ? '| Skill | Source | Exposures | Triggered | Trigger Rate | Loads | Failures | Failure Rate | Duplicates | Avg Tokens (est) |'
-      : '| 技能 | 来源 | 曝光会话 | 触发会话 | 目录触发率 | 加载 | 失败 | 失败率 | 重复 | 均值 token（估算） |',
-    '| --- | --- | ---: | ---: | --- | ---: | ---: | --- | ---: | ---: |',
-    ...topSkills.map(
-      s =>
-        `| ${s.name} | ${s.source ?? '-'} | ${s.exposures} | ${s.sessions} | ${fmtRate(s.triggerRate)} | ${s.loads} | ${s.failures} | ${fmtRate(s.failureRate)} | ${s.duplicates} | ${s.tokensAvg ?? '-'} |`,
+      ? '| Disposition | Skill | Registered | Exposures | Trigger Rate | Loads | Failures | Catalog Chars |'
+      : '| 分档 | 技能 | 当前注册 | 曝光会话 | 目录触发率 | 加载 | 失败 | 目录字符 |',
+    '| --- | --- | --- | ---: | --- | ---: | ---: | ---: |',
+    ...manifest.skills.map(
+      s => `| ${labels[s.advice.disposition]} | ${s.name} | ${s.registered ? (isEn ? 'yes' : '是') : (isEn ? 'no' : '否')} | ${s.exposures} | ${fmtRate(s.triggerRate)} | ${s.loads}+${s.userLoads} | ${s.failures} | ${s.catalogChars} |`,
     ),
     '',
-    isEn ? `## Exposed but Never Triggered (${untriggered.length})` : `## 曝光但未触发（${untriggered.length}）`,
+    isEn ? `## Review candidates (${review.length})` : `## 精简候选（${review.length}）`,
     '',
-    ...(untriggered.length > 0
-      ? untriggered.map(s => `- **${s.name}** (${s.exposures} ${isEn ? 'sessions' : '个会话'}, ${s.source ?? 'unknown'})`)
+    ...(review.length > 0
+      ? review.map(s => `- **${s.name}**: ${s.exposures} ${isEn ? 'exposed sessions' : '个曝光会话'}, ${s.catalogChars} ${isEn ? 'catalog chars' : '目录字符'}`)
       : [isEn ? '_None_' : '_无_']),
     '',
   ]
@@ -175,12 +179,15 @@ function escapeHtml(value: string): string {
 
 export function buildStaticHtmlReport(manifest: TelemetryManifest, locale: 'zh' | 'en' = 'zh'): string {
   const isEn = locale === 'en'
-  const t = manifest.totals
+  const review = manifest.skills.filter(s => s.advice.disposition === 'review')
+  const counts = manifest.skills.reduce<Record<string, number>>((out, row) => {
+    out[row.advice.disposition] = (out[row.advice.disposition] ?? 0) + 1
+    return out
+  }, {})
   const rows = manifest.skills
-    .slice(0, 50)
     .map(
       s =>
-        `<tr><td><code>${escapeHtml(s.name)}</code></td><td>${escapeHtml(s.source ?? '-')}</td><td class="num">${s.exposures}</td><td class="num">${s.sessions}</td><td class="num">${escapeHtml(fmtRate(s.triggerRate))}</td><td class="num">${s.loads}</td><td class="num">${s.failures}</td><td class="num">${escapeHtml(fmtRate(s.failureRate))}</td><td class="num">${s.tokensAvg ?? '-'}</td></tr>`,
+        `<tr><td>${s.advice.disposition}</td><td><code>${escapeHtml(s.name)}</code></td><td>${s.registered}</td><td class="num">${s.exposures}</td><td class="num">${escapeHtml(fmtRate(s.triggerRate))}</td><td class="num">${s.loads}+${s.userLoads}</td><td class="num">${s.failures}</td><td class="num">${s.catalogChars}</td></tr>`,
     )
     .join('\n')
 
@@ -189,7 +196,7 @@ export function buildStaticHtmlReport(manifest: TelemetryManifest, locale: 'zh' 
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>${isEn ? 'DSH Skill Review — Redacted Report' : 'DSH 技能审查 — 脱敏事实报告'}</title>
+<title>${isEn ? 'DSH Skill Review — Redacted Report' : 'DSH 技能审查 — 脱敏报告'}</title>
 <style>
   :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { max-width: 1120px; margin: 32px auto; padding: 0 20px; line-height: 1.5; }
@@ -204,18 +211,18 @@ export function buildStaticHtmlReport(manifest: TelemetryManifest, locale: 'zh' 
 </style>
 </head>
 <body>
-  <h1>${isEn ? 'DSH Skill Telemetry Report' : 'DSH 技能使用事实报告'}</h1>
+  <h1>${isEn ? 'DSH Skill Review Report' : 'DSH 技能审查报告'}</h1>
   <p>${isEn ? 'Redacted local snapshot exported at' : '已脱敏本机快照，导出时间'} ${escapeHtml(new Date(manifest.builtAt).toISOString())}</p>
   <div class="kpis">
-    <div class="kpi"><div class="label">${isEn ? 'Sessions' : '会话数'}</div><div class="val">${t.sessions}</div></div>
-    <div class="kpi"><div class="label">${isEn ? 'Skills' : '技能数'}</div><div class="val">${t.skills}</div></div>
-    <div class="kpi"><div class="label">${isEn ? 'Model Loads' : '模型加载'}</div><div class="val">${t.loads}</div></div>
-    <div class="kpi"><div class="label">${isEn ? 'Explicit Invocations' : '显式调用'}</div><div class="val">${t.userLoads}</div></div>
-    <div class="kpi"><div class="label">${isEn ? 'Failures' : '失败'}</div><div class="val">${t.failures}/${t.completed}</div></div>
-    <div class="kpi"><div class="label">${isEn ? 'Catalog / Injected Chars' : '目录 / 正文字符'}</div><div class="val">${t.chars} / ${t.injectedChars}</div></div>
+    <div class="kpi"><div class="label">${isEn ? 'Sessions' : '会话数'}</div><div class="val">${manifest.totals.sessions}</div></div>
+    <div class="kpi"><div class="label">${isEn ? 'Skills / current registry' : '技能数 / 当前注册表'}</div><div class="val">${manifest.skills.length} / ${manifest.skills.filter(s => s.registered).length}</div></div>
+    <div class="kpi"><div class="label">${isEn ? 'Review candidates' : '精简候选'}</div><div class="val">${counts.review ?? 0}</div></div>
+    <div class="kpi"><div class="label">${isEn ? 'Repair' : '修复'}</div><div class="val">${counts.repair ?? 0}</div></div>
+    <div class="kpi"><div class="label">${isEn ? 'Used' : '有使用证据'}</div><div class="val">${counts.keep ?? 0}</div></div>
+    <div class="kpi"><div class="label">${isEn ? 'Review-candidate catalog chars' : '精简候选目录字符'}</div><div class="val">${review.reduce((sum, row) => sum + row.catalogChars, 0)}</div></div>
   </div>
   <table>
-    <thead><tr><th>${isEn ? 'Skill' : '技能'}</th><th>${isEn ? 'Source' : '来源'}</th><th class="num">${isEn ? 'Exposures' : '曝光'}</th><th class="num">${isEn ? 'Triggered' : '触发'}</th><th class="num">${isEn ? 'Trigger Rate' : '触发率'}</th><th class="num">${isEn ? 'Loads' : '加载'}</th><th class="num">${isEn ? 'Failures' : '失败'}</th><th class="num">${isEn ? 'Failure Rate' : '失败率'}</th><th class="num">${isEn ? 'Avg Tokens' : 'Token'}</th></tr></thead>
+    <thead><tr><th>${isEn ? 'Disposition' : '分档'}</th><th>${isEn ? 'Skill' : '技能'}</th><th>${isEn ? 'Registered' : '当前注册'}</th><th class="num">${isEn ? 'Exposures' : '曝光'}</th><th class="num">${isEn ? 'Trigger Rate' : '触发率'}</th><th class="num">${isEn ? 'Loads' : '加载'}</th><th class="num">${isEn ? 'Failures' : '失败'}</th><th class="num">${isEn ? 'Catalog Chars' : '目录字符'}</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>
 </body>

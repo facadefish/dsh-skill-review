@@ -12,9 +12,8 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { EventEmitter } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
-import { boot, call, makeRes, BASE } from './helpers/host-harness.mjs'
+import { boot, call, makeRes, fakeSkills, BASE } from './helpers/host-harness.mjs'
 import { API_PREFIX } from '../lib/index.js'
-import { weekKey } from '../lib/core.js'
 import { missing } from '../lib/core.js'
 import { catalogDigest } from '../lib/core.js'
 
@@ -139,16 +138,14 @@ test('overview 与 skills 使用相同失败率和目录触发率', async (t) =>
   const alpha = skills.rows.find(row => row.name === 'alpha')
   assert.ok(alpha, 'alpha 应在技能列表里')
 
-  // 合成日志：一次目录内成功调用，没有失败结果 → 分母为 0，比率不可获得。
-  // 关键是两处必须完全相等，而不是「各自看起来合理」。
-  assert.deepEqual(overview.kpis.failureRate, alpha.failureRate)
-  assert.deepEqual(overview.kpis.triggerRate, alpha.triggerRate)
+  const overviewAlpha = overview.queues.keep.find(row => row.name === 'alpha')
+  assert.ok(overviewAlpha)
+  assert.deepEqual(overviewAlpha.failureRate, alpha.failureRate)
+  assert.deepEqual(overviewAlpha.triggerRate, alpha.triggerRate)
+  assert.deepEqual(overviewAlpha.advice, alpha.advice)
   assert.equal(alpha.inCatalogTriggeredSessions, 1)
   assert.equal(alpha.outsideCatalogLoads, 0)
-
-  // 同一会话求和必须等于总览合计，否则页面上的加总对不上明细。
-  const sumLoads = skills.rows.reduce((sum, row) => sum + row.loads, 0)
-  assert.equal(overview.kpis.loads, sumLoads)
+  assert.equal(overview.summary.counts.keep, skills.rows.filter(row => row.advice.disposition === 'keep').length)
 })
 
 test('overview 的目录版本数按目录哈希变化算，不按消息条数', async (t) => {
@@ -169,10 +166,9 @@ test('overview 的目录版本数按目录哈希变化算，不按消息条数',
   ])
   await host.handle.indexer.refresh({ mode: 'full' })
   await host.handle.indexer.waitForIdle()
-  const sameHash = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
-  assert.equal(sameHash.kpis.catalogMessages, 2, '两条目录消息都要数进 catalogMessages')
   const sameHashRow = (await call(host.handle, { url: `${API_PREFIX}/sessions` })).json.rows
     .find(row => row.id === host.sessionId)
+  assert.equal(sameHashRow.catalogMessages, 2, '两条目录消息都要数进 catalogMessages')
   assert.equal(sameHashRow.catalogRevisions, 1, '同哈希重发不算新版本')
 
   // 换成真正不同的内容：相邻哈希变了 → 版本数必须是 2。
@@ -185,10 +181,9 @@ test('overview 的目录版本数按目录哈希变化算，不按消息条数',
   ])
   await host.handle.indexer.refresh({ mode: 'full' })
   await host.handle.indexer.waitForIdle()
-  const diffHash = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
-  assert.equal(diffHash.kpis.catalogMessages, 2)
   const diffHashRow = (await call(host.handle, { url: `${API_PREFIX}/sessions` })).json.rows
     .find(row => row.id === host.sessionId)
+  assert.equal(diffHashRow.catalogMessages, 2)
   assert.equal(diffHashRow.catalogRevisions, 2, '相邻哈希变化才算新版本')
 })
 
@@ -306,7 +301,7 @@ test('有采集行时 userLoads 只有一套口径', async (t) => {
 
   assert.equal(session.record.counts.userLoads, 2, '日志 1 次 + 采集 1 次')
   assert.equal(row.userLoads, 2, '清单行必须与记录同口径')
-  assert.equal(overview.kpis.userLoads, 2, '总览必须与记录同口径')
+  assert.equal(overview.queues.keep.reduce((sum, item) => sum + item.userLoads, 0), 2, '总览队列必须与记录同口径')
   assert.ok(
     session.record.instances.some(item => item.trigger.kind === 'user' && item.skill === 'gamma'),
     '采集补的用户调用要进实例列表，否则页面上看不到这次调用',
@@ -444,18 +439,6 @@ test('刷新作业查到终态，导出不带参数导整份清单', async (t) =
   assert.match(bySession.headers['content-disposition'] ?? '', /attachment/)
 })
 
-test('weekKey 取本地周一 00:00，非法输入不编造', () => {
-  // 本地（东八区）：2026-01-02 是周五 → 本周一是 2025-12-29。
-  assert.equal(weekKey(Date.UTC(2026, 0, 2, 3, 4, 5)), '2025-12-29')
-  // 本地周一当天任意时刻都归到同一个周一。
-  const monday = new Date(2026, 0, 5, 9, 30, 0).getTime()
-  assert.equal(weekKey(monday), '2026-01-05')
-  assert.equal(weekKey(new Date(2026, 0, 11, 23, 59, 0).getTime()), '2026-01-05')
-  assert.equal(weekKey(new Date(2026, 0, 12, 0, 0, 0).getTime()), '2026-01-12')
-  assert.equal(weekKey(Number.NaN), null)
-  assert.equal(weekKey(undefined), null)
-})
-
 /**
  * 一个会话、一份目录（含两个技能）、两条用户调用。
  * 用来验证触发率的分子按会话去重：两个技能都触发，仍然只算一个会话。
@@ -502,11 +485,65 @@ test('同一会话里两个技能都触发，触发率分子只算一个会话',
   await host.handle.indexer.waitForIdle()
 
   const overview = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
-  const rate = overview.kpis.triggerRate
+  const rates = overview.queues.keep.map(row => row.triggerRate)
+  assert.equal(rates.length, 2)
+  for (const rate of rates) {
+    assert.equal(rate.numerator, 1)
+    assert.equal(rate.denominator, 1)
+    assert.equal(rate.value, 1)
+    assert.ok(rate.value <= 1, '触发率不可能超过 100%')
+  }
+})
 
-  // 旧口径：分子把 alpha、beta 各算一次 → 2 ÷ 1 = 200%。
-  assert.equal(rate.numerator, 1, '同一会话里的两个技能只能算一个会话')
-  assert.equal(rate.denominator, 1)
-  assert.equal(rate.value, 1)
-  assert.ok(rate.value <= 1, '触发率不可能超过 100%')
+
+test('注册表独有技能在总览、筛选列表与详情中均为 unexposed', async (t) => {
+  const host = await boot({
+    root: '.tmp/unit-api-registry-only',
+    options: { skills: fakeSkills([{ name: 'registered-only', description: 'R', source: 'user-dsh' }]) },
+  })
+  t.after(() => host.handle.stop())
+
+  const overview = (await call(host.handle, { url: `${API_PREFIX}/overview?project=smoke` })).json
+  assert.equal(overview.queues.unexposed[0].name, 'registered-only')
+  assert.deepEqual(overview.queues.unexposed[0].advice, { disposition: 'unexposed', reason: 'no-catalog-exposure' })
+
+  const list = (await call(host.handle, { url: `${API_PREFIX}/skills?disposition=unexposed` })).json
+  assert.equal(list.total, 1)
+  assert.equal(list.rows[0].registered, true)
+  assert.equal(list.rows[0].catalogChars, 0)
+
+  const detail = await call(host.handle, { url: `${API_PREFIX}/skill?name=registered-only` })
+  assert.equal(detail.status, 200)
+  assert.equal(detail.json.row.name, 'registered-only')
+  assert.equal(detail.json.row.exposures, 0)
+  assert.deepEqual(detail.json.row.advice, { disposition: 'unexposed', reason: 'no-catalog-exposure' })
+})
+
+
+test('五个会话反复曝光但零调用的技能进入 review 队列并携带目录成本', async (t) => {
+  const host = await boot({ root: '.tmp/unit-api-review-queue' })
+  t.after(() => host.handle.stop())
+  for (let index = 0; index < 5; index += 1) {
+    writeCatalogLog(
+      path.join(host.sessionsDir, 'review-corpus', `session-review-${index}`, 'session.v4.jsonl.zstd'),
+      `session-review-${index}`,
+      [['idle', 'never called']],
+      [['idle', 'never called']],
+    )
+  }
+  await host.handle.indexer.refresh({ mode: 'full' })
+  await host.handle.indexer.waitForIdle()
+
+  const overview = (await call(host.handle, { url: `${API_PREFIX}/overview` })).json
+  const idle = overview.queues.review.find(row => row.name === 'idle')
+  assert.ok(idle)
+  assert.equal(idle.exposures, 5)
+  assert.equal(idle.catalogChars, 10 * 'idle'.length + 10 * 'never called'.length)
+  assert.equal(overview.summary.reviewCatalogChars, idle.catalogChars)
+
+  const list = (await call(host.handle, { url: `${API_PREFIX}/skills?disposition=review` })).json
+  assert.deepEqual(list.rows.map(row => row.name), ['idle'])
+  const prompt = (await call(host.handle, { url: `${API_PREFIX}/prompt?kind=untriggered&skill=idle&locale=en` })).json
+  assert.ok(prompt.prompt.includes('idle'))
+  assert.ok(prompt.prompt.includes('catalogChars'))
 })

@@ -10,7 +10,8 @@ import { analyzeSession } from '../lib/core.js'
 import { sha256 } from '../lib/core.js'
 import { buildManifest, sessionRow } from '../lib/core.js'
 import { countInstances, failureRate } from '../lib/core.js'
-import { safeId, sessionFile, untriggeredSkills } from '../lib/index.js'
+import { safeId, sessionFile, reviewCandidateSkills } from '../lib/index.js'
+import { classifySkill, MIN_EXPOSURE_SESSIONS_FOR_REVIEW } from '../lib/core.js'
 import { mergeCapture, slimRecord } from '../lib/core.js'
 
 const HEADER = { type: 'session', version: 4, id: 's-metrics', createdAt: 1_700_000_000_000, cwd: 'C:\\proj\\demo', isSeeded: false }
@@ -104,7 +105,7 @@ test('buildManifest：曝光/触发/注入字符与未触发技能', () => {
   record.capture = { coverage: { fromSeq: 1, toSeq: 99, since: 100 } }
   const manifest = buildManifest([record], { builtAt: 123, registry })
 
-  assert.equal(manifest.schemaVersion, 6)
+  assert.equal(manifest.schemaVersion, 7)
   assert.equal(manifest.builtAt, 123)
   assert.equal(manifest.captureSince, 100)
   assert.equal(manifest.registryHash, 'reg-hash')
@@ -140,9 +141,13 @@ test('buildManifest：曝光/触发/注入字符与未触发技能', () => {
     injectedChars: skillText('alpha', BODY).length,
   })
 
-  const untriggered = untriggeredSkills(manifest)
-  assert.equal(untriggered.length, 1)
-  assert.deepEqual(untriggered[0], { name: 'gamma', exposures: 1, description: 'G 技能（从不触发）', source: 'bundled' })
+  assert.equal(alpha.registered, true)
+  assert.equal(alpha.catalogChars, 'alpha'.length + 'A 技能'.length)
+  assert.deepEqual(alpha.advice, { disposition: 'keep', reason: 'completed-loads' })
+  assert.equal(gamma.catalogChars, 'gamma'.length + 'G 技能（从不触发）'.length)
+  assert.deepEqual(gamma.advice, { disposition: 'observe', reason: 'insufficient-catalog' })
+  assert.deepEqual(gamma.sourceEvidence, { kind: 'fact', source: 'registry', reason: null, at: null })
+  assert.deepEqual(reviewCandidateSkills(manifest), [])
 })
 
 test('slimRecord：丢掉正文、截断长参数、按估算器补 tokensEst', () => {
@@ -264,4 +269,47 @@ test('目录内调用计入目录触发会话', () => {
   assert.equal(alpha.exposures, 1)
   assert.equal(alpha.inCatalogTriggeredSessions, 1)
   assert.equal(alpha.outsideCatalogLoads, 0)
+})
+
+
+test('五档分流覆盖阈值、pending、失败优先与零曝光边界', () => {
+  const base = { exposures: 0, loads: 0, userLoads: 0, completed: 0, failures: 0 }
+  assert.equal(MIN_EXPOSURE_SESSIONS_FOR_REVIEW, 5)
+  assert.deepEqual(classifySkill(base), { disposition: 'unexposed', reason: 'no-catalog-exposure' })
+  assert.deepEqual(classifySkill({ ...base, exposures: 1 }), { disposition: 'observe', reason: 'insufficient-catalog' })
+  assert.deepEqual(classifySkill({ ...base, exposures: 4 }), { disposition: 'observe', reason: 'insufficient-catalog' })
+  assert.deepEqual(classifySkill({ ...base, exposures: 5 }), { disposition: 'review', reason: 'inactive-catalog' })
+  assert.deepEqual(classifySkill({ ...base, exposures: 5, loads: 1 }), { disposition: 'observe', reason: 'loads-pending' })
+  assert.deepEqual(classifySkill({ ...base, exposures: 1, loads: 1, completed: 1 }), { disposition: 'keep', reason: 'completed-loads' })
+  assert.deepEqual(classifySkill({ ...base, exposures: 5, loads: 2, completed: 2, failures: 1 }), { disposition: 'repair', reason: 'loads-failed' })
+})
+
+test('注册表独有技能进入 unexposed，重复目录事件累计条目字符', () => {
+  const empty = buildManifest([], {
+    registry: { rows: [{ name: 'registered-only', description: 'R', source: 'user-dsh' }] },
+  })
+  const registered = empty.skills.find(row => row.name === 'registered-only')
+  assert.equal(registered.registered, true)
+  assert.equal(registered.exposures, 0)
+  assert.equal(registered.catalogChars, 0)
+  assert.deepEqual(registered.advice, { disposition: 'unexposed', reason: 'no-catalog-exposure' })
+  assert.deepEqual(registered.sourceEvidence, { kind: 'fact', source: 'registry', reason: null, at: null })
+
+  const records = Array.from({ length: 5 }, (_, index) => ({
+    session: { id: `s-${index}`, cwd: '', createdAt: index + 1 },
+    counts: {},
+    catalogs: [
+      { entries: [{ name: 'idle', description: 'desc' }] },
+      { entries: [{ name: 'idle', description: 'desc' }] },
+    ],
+    instances: [],
+  }))
+  const manifest = buildManifest(records)
+  const idle = manifest.skills.find(row => row.name === 'idle')
+  assert.equal(idle.exposures, 5)
+  assert.equal(idle.catalogChars, 10 * 'idle'.length + 10 * 'desc'.length)
+  assert.deepEqual(idle.advice, { disposition: 'review', reason: 'inactive-catalog' })
+  assert.deepEqual(reviewCandidateSkills(manifest), [{
+    name: 'idle', exposures: 5, catalogChars: idle.catalogChars, description: 'desc', source: null,
+  }])
 })

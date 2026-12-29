@@ -1,25 +1,21 @@
 # 文档索引
 
-`docs/` 下只有三类东西：**现行**（跟着代码走）、**冻结**（改代码不回头改它）、
-**历史**（只作对照，不再是入口）。找不到用途的文件说明它该被删掉或归档。
+`docs/` 分为**现行**（跟着代码走）、**冻结**（历史基线，不随代码改写）和**历史**（只作追溯）。
 
-| 路径 | 类别 | 一句话 |
+| 路径 | 类别 | 用途 |
 | --- | --- | --- |
-| [architecture.md](architecture.md) | 现行 | 数据怎么流、模块边界、七条不变量、命名表 |
-| [compatibility.md](compatibility.md) | 现行 | 宿主版本范围、索引 schema、升级与发布清单 |
-| [privacy-and-auth.md](privacy-and-auth.md) | 现行 | 本地鉴权四类场景、提交前的脱敏检索 |
-| [decisions/2026-11-25-observer-facts.md](decisions/2026-11-25-observer-facts.md) | 现行 | 0.3.0 的决策记录：为什么这样做、否决了什么 |
-| [specs/2026-11-12-dsh-skill-review-design.md](specs/2026-11-12-dsh-skill-review-design.md) | 冻结 | 产品设计原稿；哈希记在 `tests/fixtures/frozen-baseline.json` |
-| [specs/2026-11-12-dsh-skill-review-implementation.md](specs/2026-11-12-dsh-skill-review-implementation.md) | 冻结 | 施工稿；哈希同上 |
-| [specs/2026-11-20-visual-redesign-pinboard-chronicle-v8.md](specs/2026-11-20-visual-redesign-pinboard-chronicle-v8.md) | 现行 | 方案八视觉改造的实施记录与六视图截图说明 |
-| [specs/assets/](specs/assets/) | 现行 | 上面那份视觉记录的截图（WebP） |
-| [images/](images/) | 现行 | README 首屏与下钻视图截图（取自上面视觉基线，深色） |
-| [social/](social/) | 现行 | 社交预览图 1280×640；GitHub 只能手动上传，无 API |
-| [superpowers/specs/2026-11-25-observer-facts-design.md](superpowers/specs/2026-11-25-observer-facts-design.md) | 现行 | 0.3.0「克制观察器」的设计依据 |
-| [archive/2026-11-25-observer-facts-plan.md](archive/2026-11-25-observer-facts-plan.md) | 历史 | 已执行完毕的 0.3.0 施工计划，只作追溯；决策看 `decisions/` |
-| [storefront/baseline-2026-12-14.json](storefront/baseline-2026-12-14.json) | 历史 | 门面审计基线（92.5/100）；四周后复测只对比 `total` 与 `metrics` |
-| [explainer.html](explainer.html) | 历史 | 0.1.0 的图文说明书，页首有横幅说明它已过时 |
-| `design/` | 本地原型 | 早期界面原型（未跟踪、已 gitignore），**不参与运行**，不随仓库发布 |
+| [architecture.md](architecture.md) | 现行 | 数据流、模块边界、分档契约与不变量 |
+| [compatibility.md](compatibility.md) | 现行 | 宿主版本、索引 schema、升级与发布 |
+| [privacy-and-auth.md](privacy-and-auth.md) | 现行 | 采集范围、鉴权矩阵与脱敏检查 |
+| [decisions/2026-12-30-skill-disposition.md](decisions/2026-12-30-skill-disposition.md) | 现行 | 技能五档、目录成本、注册表合并与 GPT 评审记录 |
+| [decisions/2026-11-25-observer-facts.md](decisions/2026-11-25-observer-facts.md) | 历史 | 0.3.0 事实语义决策；D1 已由新分档决策取代，其余用于追溯 |
+| [specs/](specs/) | 冻结 | 原始产品、实施与视觉规格；哈希由 `tests/fixtures/frozen-baseline.json` 守卫 |
+| [specs/assets/](specs/assets/) | 冻结 | 视觉规格的原始截图，不代表当前界面 |
+| [superpowers/specs/2026-11-25-observer-facts-design.md](superpowers/specs/2026-11-25-observer-facts-design.md) | 历史 | 0.3.0「只观察」设计依据，产品边界已更新 |
+| [archive/2026-11-25-observer-facts-plan.md](archive/2026-11-25-observer-facts-plan.md) | 历史 | 已完成的 0.3.0 施工计划 |
+| [storefront/baseline-2026-12-14.json](storefront/baseline-2026-12-14.json) | 历史 | 门面审计基线 |
+| [explainer.html](explainer.html) | 历史 | 0.1.0 图文说明书，页首有过时标记 |
+| [social/](social/) | 现行 | 社交预览图 |
+| `design/` | 本地原型 | 未跟踪、已 gitignore，不参与运行或发布 |
 
-现行文档改了就跟着代码一起改；冻结文档只有在明确要求时才动，动完要重算
-`tests/fixtures/frozen-baseline.json` 的哈希。
+现行文档与代码同改。冻结规格不改；确需变更时必须重算冻结哈希并说明理由。当前界面与分档以 README、架构文档和 2026-12-30 决策为准，历史截图与规格不作为验收依据。

@@ -107,7 +107,7 @@ export declare function apply(ctx: any, rawConfig?: Record<string, any>): {
         status: () => {
             ready: boolean;
             state: string;
-            schemaVersion: 6;
+            schemaVersion: 7;
             builtAt: number | null;
             captureSince: number | null;
             sessions: number;
@@ -281,6 +281,6 @@ export { adoptLegacyDataDir } from './datadir.js';
 export { describeHost, lineOf, readHostRelease, COMPAT_SCHEMA } from './compat.js';
 export { createRegistryTracker, findSkill, normalizeSkillRow, registryDigest, snapshotRegistry, } from './registry.js';
 export { createIndexer, safeId, sessionFile } from '../storage/indexer.js';
-export { untriggeredSkills } from '../core/metrics.js';
+export { reviewCandidateSkills } from '../core/metrics.js';
 export { SkillReviewStore, SQLITE_APPLICATION_ID } from '../storage/sqlite-store.js';
 export { createSkillReviewService } from './service.js';

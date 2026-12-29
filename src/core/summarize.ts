@@ -18,16 +18,6 @@ export function captureNotice(captured: boolean): string | null {
   return '本会话没有旁路采集文件：只有旁路采集才能拿到的字段（例如改动文件清单）显示为「当时未采集」。'
 }
 
-export function overviewSummary(m: {
-  sessions?: number
-  skills?: number
-  triggers?: number
-  loads?: number
-  failures?: number
-}): string {
-  return `${num(m?.sessions)} 个会话、${num(m?.skills)} 个技能出现候选目录；触发 ${num(m?.triggers)} 次、加载 ${num(m?.loads)} 次（失败 ${num(m?.failures)} 次）。`
-}
-
 export function profileSummary(p: {
   exposures?: number
   sessions?: number

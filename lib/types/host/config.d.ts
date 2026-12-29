@@ -1,6 +1,6 @@
 export declare const PLUGIN_ID = "dsh-skill-review";
 export declare const PLUGIN_VERSION: string;
-export declare const SCHEMA_VERSION: 6;
+export declare const SCHEMA_VERSION: 7;
 export declare const LEGACY_DATA_DIR_NAME = "skill-insight";
 export declare const DATA_DIR_NAME = "skill-review";
 export declare function defaultDataDir(dshHome: string): string;

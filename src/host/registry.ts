@@ -168,6 +168,27 @@ export function createRegistryTracker(
     return snapshots.get(key) ?? null
   }
 
+  function all(): RegistrySnapshot {
+    const current = [...snapshots.values()]
+    if (current.length === 0) return emptySnapshot(null, now())
+    const rowsByName = new Map<string, NormalizedRegistryRow>()
+    for (const snapshot of current) {
+      for (const row of snapshot.rows) rowsByName.set(row.name, row)
+    }
+    const rows = [...rowsByName.values()].sort((a, b) => a.name.localeCompare(b.name))
+    return {
+      rows,
+      hash: registryDigest(rows),
+      byName: new Map(rows.map(row => [row.name, row])),
+      complete: current.every(snapshot => snapshot.complete === true)
+        ? true
+        : current.some(snapshot => snapshot.complete === null) ? null : false,
+      method: current.some(snapshot => snapshot.method === 'snapshot') ? 'snapshot' : 'list',
+      at: Math.max(...current.map(snapshot => snapshot.at)),
+      error: current.map(snapshot => snapshot.error).filter(Boolean).join('; ') || null,
+    }
+  }
+
   return {
     refresh,
     get,
@@ -180,6 +201,9 @@ export function createRegistryTracker(
     },
     get latest() {
       return latest
+    },
+    get all() {
+      return all()
     },
   }
 }

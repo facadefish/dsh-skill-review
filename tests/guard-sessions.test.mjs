@@ -90,8 +90,8 @@ test('全量索引真日志时不往 ~/.dsh 写任何东西', async (t) => {
   assert.ok(manifest.totals.sessions > 100, `应读到上百个真实会话，实际 ${manifest.totals.sessions}`)
 
   const overview = (await call(host.handle, { url: '/api/dsh-skill-review/overview' })).json
-  assert.ok(overview.kpis.sessionsWithSkillActivity >= 40,
-    `有技能活动的会话数应 >= 40（实测 48），实际 ${overview.kpis.sessionsWithSkillActivity}`)
+  assert.ok(overview.totals.sessions >= 40,
+    `会话数应 >= 40（实测 48），实际 ${overview.totals.sessions}`)
   assert.ok(overview.totals.chars > 100000, `目录字符数应上万，实际 ${overview.totals.chars}`)
 
   // 写探针：至少写过（不然是空跑），且一次都没写进 ~/.dsh

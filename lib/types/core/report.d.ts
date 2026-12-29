@@ -18,23 +18,23 @@ export declare function buildRedactedJsonReport(manifest: TelemetryManifest): {
         name: string;
         source: string | null;
         sourceKind: "fact" | "inference" | "missing";
+        registered: boolean;
         exposures: number;
+        catalogChars: number;
         sessions: number;
         inCatalogTriggeredSessions: number;
-        outsideCatalogLoads: number;
         loads: number;
         userLoads: number;
         completed: number;
         failures: number;
-        duplicates: number;
-        charsAvg: number | null;
-        tokensAvg: number | null;
         triggerRate: RatioValue | null;
         failureRate: RatioValue | null;
+        advice: import("./index.js").SkillAdvice;
     }[];
-    untriggered: {
+    reviewCandidates: {
         name: string;
         exposures: number;
+        catalogChars: number;
         source: string | null;
     }[];
 };

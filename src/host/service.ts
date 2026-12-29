@@ -6,7 +6,7 @@
  * skill telemetry facts without touching raw session logs.
  */
 import type { TelemetryManifest, SessionFactRecord } from '../schema/telemetry.ts'
-import { untriggeredSkills } from '../core/metrics.ts'
+import { reviewCandidateSkills } from '../core/metrics.ts'
 import { buildCompareView, buildOverview, buildSkillProfile, buildSkills, buildSessionView, type ViewQuery } from '../core/views.ts'
 import { buildDiagnosticPrompt, type DiagnosticTemplateKind } from '../core/prompts.ts'
 import type { createIndexer } from '../storage/indexer.ts'
@@ -20,7 +20,7 @@ export interface SkillReviewService {
   getSkill(name: string, query?: ViewQuery): ReturnType<typeof buildSkillProfile> | null
   getSession(id: string): SessionFactRecord | null
   getSessionView(id: string): ReturnType<typeof buildSessionView> | null
-  getUntriggered(): ReturnType<typeof untriggeredSkills>
+  getReviewCandidates(): ReturnType<typeof reviewCandidateSkills>
   compareWindows(query?: Parameters<typeof buildCompareView>[2]): ReturnType<typeof buildCompareView> | null
   buildPrompt(kind: DiagnosticTemplateKind, opts?: { skill?: string; locale?: 'zh' | 'en' }): ReturnType<typeof buildDiagnosticPrompt>
   refresh(mode?: 'incremental' | 'full'): void
@@ -55,7 +55,7 @@ export function createSkillReviewService(
       if (!m) return null
       return buildSessionView(m, indexer.getRecordLookup(), id)
     },
-    getUntriggered: () => untriggeredSkills(indexer.getManifest()),
+    getReviewCandidates: () => reviewCandidateSkills(indexer.getManifest()),
     compareWindows(query = {}) {
       const m = indexer.getManifest()
       if (!m) return null
@@ -87,13 +87,13 @@ export function registerOptionalAgentTool(
   const toolDef = {
     name: 'skill_review_facts',
     description:
-      'Read-only query against local DSH skill usage telemetry (overview, skill profile, untriggered skills, or failure counts). Returns auditable session facts only.',
+      'Read-only query against local DSH skill dispositions, catalog costs, usage evidence, and failure counts.',
     parameters: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
-          enum: ['overview', 'untriggered', 'skill', 'skills'],
+          enum: ['overview', 'review', 'skill', 'skills'],
           description: 'Which read-only view to query.',
         },
         name: {
@@ -126,13 +126,18 @@ export function registerOptionalAgentTool(
         const ov = service.getOverview()
         return {
           ready: true,
-          kpis: ov?.kpis ?? null,
-          topSkills: (ov?.topSkills ?? []).slice(0, limit),
-          untriggered: (ov?.untriggered ?? []).slice(0, limit),
+          summary: ov?.summary ?? null,
+          rules: ov?.rules ?? null,
+          queues: {
+            review: (ov?.queues.review ?? []).slice(0, limit),
+            repair: (ov?.queues.repair ?? []).slice(0, limit),
+            keep: (ov?.queues.keep ?? []).slice(0, limit),
+            unexposed: (ov?.queues.unexposed ?? []).slice(0, limit),
+          },
         }
       }
-      if (args?.action === 'untriggered') {
-        return { ready: true, untriggered: service.getUntriggered().slice(0, limit) }
+      if (args?.action === 'review') {
+        return { ready: true, review: service.getReviewCandidates().slice(0, limit) }
       }
       if (args?.action === 'skills') {
         const list = service.listSkills()
@@ -146,13 +151,12 @@ export function registerOptionalAgentTool(
             row: prof?.row ?? null,
             failureReasons: prof?.failureReasons ?? [],
             revisions: prof?.revisions ?? [],
-            coParticipants: prof?.coParticipants ?? [],
           }
         } catch (err: any) {
           return { ready: true, error: String(err?.message ?? err) }
         }
       }
-      return { ready: true, error: 'unsupported action; expected overview | untriggered | skills | skill' }
+      return { ready: true, error: 'unsupported action; expected overview | review | skills | skill' }
     },
   }
 

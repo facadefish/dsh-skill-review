@@ -10,6 +10,7 @@ import { republishCount } from './catalog.ts'
 import { coverageEvidence, fact, inference, missing } from './evidence.ts'
 import { countInstances } from './instances.ts'
 import { projectOf } from './parse.ts'
+import { classifySkill, compareSkillDisposition } from './recommendations.ts'
 import { ratio } from './summarize.ts'
 
 function finite(value: unknown): number | null {
@@ -80,12 +81,14 @@ export function skillAggregates(
   options: { registry?: RegistrySnapshotLite | null } = {},
 ): SkillAggregateRow[] {
   const registry = options.registry ?? null
+  const registryByName = new Map((registry?.rows ?? []).filter(row => row.name).map(row => [row.name, row]))
   const skills = new Map<string, {
     name: string
     description: string
     sources: Set<string>
     provider: string | null
     exposureSessions: Set<string>
+    catalogChars: number
     triggeredSessions: Set<string>
     inCatalogTriggeredSessions: Set<string>
     outsideCatalogLoads: number
@@ -108,6 +111,7 @@ export function skillAggregates(
         sources: new Set(),
         provider: null,
         exposureSessions: new Set(),
+        catalogChars: 0,
         triggeredSessions: new Set(),
         inCatalogTriggeredSessions: new Set(),
         outsideCatalogLoads: 0,
@@ -125,6 +129,8 @@ export function skillAggregates(
     return row
   }
 
+  for (const name of registryByName.keys()) touch(name)
+
   for (const record of records) {
     const sid = record?.session?.id ?? 'unknown'
     for (const catalog of record.catalogs ?? []) {
@@ -132,6 +138,7 @@ export function skillAggregates(
         if (!entry?.name) continue
         const row = touch(entry.name)
         row.exposureSessions.add(sid)
+        row.catalogChars += entry.name.length + (entry.description?.length ?? 0)
         if (!row.description && entry.description) row.description = entry.description
       }
     }
@@ -165,16 +172,17 @@ export function skillAggregates(
 
   return [...skills.values()]
     .map(row => {
-      const registryRow = registry?.rows?.find(item => item.name === row.name) ?? null
+      const registryRow = registryByName.get(row.name) ?? null
       const sources = [...row.sources]
       const source = sources[0] ?? registryRow?.source ?? null
       const sourceKind: 'fact' | 'inference' | 'missing' = sources.length > 0
         ? 'fact'
-        : registryRow?.source ? 'inference' : 'missing'
-      const sourceEvidence = sourceKind === 'fact'
+        : registryRow?.source ? (row.instances === 0 ? 'fact' : 'inference') : 'missing'
+      const sourceEvidence = sources.length > 0
         ? fact('log')
-        : sourceKind === 'inference' ? inference('path') : missing('unavailable')
-      return {
+        : sourceKind === 'fact' ? fact('registry')
+          : sourceKind === 'inference' ? inference('registry') : missing('unavailable')
+      const aggregate = {
         name: row.name,
         description: row.description || registryRow?.description || '',
         source,
@@ -182,7 +190,9 @@ export function skillAggregates(
         sourceKind,
         sourceEvidence,
         provider: row.provider ?? registryRow?.provider ?? null,
+        registered: registryByName.has(row.name),
         exposures: row.exposureSessions.size,
+        catalogChars: row.catalogChars,
         sessions: row.triggeredSessions.size,
         inCatalogTriggeredSessions: row.inCatalogTriggeredSessions.size,
         outsideCatalogLoads: row.outsideCatalogLoads,
@@ -197,8 +207,9 @@ export function skillAggregates(
         triggerRate: ratio(row.inCatalogTriggeredSessions.size, row.exposureSessions.size),
         failureRate: ratio(row.failures, row.completed),
       }
+      return { ...aggregate, advice: classifySkill(aggregate) }
     })
-    .sort((a, b) => b.loads - a.loads || b.exposures - a.exposures || (a.name < b.name ? -1 : 1))
+    .sort(compareSkillDisposition)
 }
 
 export function buildManifest(
@@ -249,8 +260,14 @@ export function buildManifest(
   }
 }
 
-export function untriggeredSkills(manifest: TelemetryManifest | null | undefined) {
+export function reviewCandidateSkills(manifest: TelemetryManifest | null | undefined) {
   return (manifest?.skills ?? [])
-    .filter(row => row.exposures > 0 && row.sessions === 0)
-    .map(row => ({ name: row.name, exposures: row.exposures, description: row.description, source: row.source }))
+    .filter(row => row.advice.disposition === 'review')
+    .map(row => ({
+      name: row.name,
+      exposures: row.exposures,
+      catalogChars: row.catalogChars,
+      description: row.description,
+      source: row.source,
+    }))
 }

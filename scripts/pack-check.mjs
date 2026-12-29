@@ -118,7 +118,7 @@ try {
       "assert.equal(typeof core.analyzeSession, 'function')",
       "assert.equal(typeof core.effectiveCatalogEntries, 'function')",
       "assert.equal(typeof schema.validateManifest, 'function')",
-      "assert.equal(schema.INDEX_SCHEMA_VERSION, 6)",
+      "assert.equal(schema.INDEX_SCHEMA_VERSION, 7)",
     ].join('\n'),
   )
   execFileSync(process.execPath, [importProbe], { cwd: consumerDir, stdio: 'pipe' })
