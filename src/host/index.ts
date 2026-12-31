@@ -1,5 +1,5 @@
 /**
- * dsh-skill-review v1.0.1 — DeepSeek Harness Host Plugin Entry.
+ * dsh-skill-review v1.2.0 — DeepSeek Harness Host Plugin Entry.
  *
  * Responsibilities:
  * 1. Normalize config + optional runtime overrides persisted in `<dataDir>/runtime-overrides.json`.
@@ -114,8 +114,10 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
   const tokenMeter = ctx?.get?.('tokenMeter') ?? null
   const clientModules = ctx?.get?.('clientModules') ?? null
   const connectionRef: { current: any } = { current: ctx?.get?.('connection') ?? null }
-  // 0.3-only scope: holds a `connection` proxy whose fiber also injects
-  // `connection.authentication`, which `admit()` reads on every call.
+  // 0.3/0.4 scope: holds a `connection` proxy whose fiber also injects
+  // `connection.authentication` (native in 0.3; normalised to
+  // `connection:authentication` by DSH 0.4's P19 compatibility layer).
+  // 0.2.2 has no `admit()` and keeps using `requestRejection`.
   const admitRef: { current: any } = { current: null }
   const workspaceChanges = ctx?.get?.('workspaceChanges') ?? null
   const toolsService = ctx?.get?.('tools') ?? null
@@ -255,8 +257,10 @@ export function apply(ctx: any, rawConfig?: Record<string, any>) {
     })
     // DSH 0.3's `admit()` resolves `connection.authentication` through the
     // calling fiber. Capture a second scope that injects it so the proxy does
-    // not throw on every request; DSH 0.2.2 has no such service and keeps
-    // using the legacy `requestRejection` captured above.
+    // not throw on every request; DSH 0.4 normalises the dotted key to
+    // `connection:authentication` (P19, temporary until a later breaking
+    // release) and resolves the same service; DSH 0.2.2 has no such service
+    // and keeps using the legacy `requestRejection` captured above.
     ctx.inject(['connection', 'connection.authentication'], (authenticationCtx: any) => {
       admitRef.current = authenticationCtx?.connection ?? null
       return () => {

@@ -2,6 +2,22 @@
 
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的写法，版本号遵循语义化版本。
 
+## [1.2.0] - 2026-12-31
+
+### Added
+
+- **DSH 0.4 host support**: `engines.dsh` and all four `@deepseek-ai/dsh-*` peer ranges now cover `>=0.2.2-rc.1 <0.5.0-0` (the `<0.5.0-0` bound is required because the host evaluates ranges with `includePrerelease: true`, where `<0.5.0` would admit `0.5.0-rc.1`); the host release line probe recognises `0.4.x` as its own line.
+- Declaration tests assert the ranges cover `0.4.0-rc.2` / `0.4.0` and reject the whole `0.5.0` prerelease line.
+
+### Changed
+
+- Host admission stays on the single `ctx.inject(['connection', 'connection.authentication'])` scope: DSH 0.3 resolves the dotted service name natively, DSH 0.4 normalises it to `connection:authentication` through the documented P19 compatibility layer (temporary, to be migrated before the breaking release that removes P19), and DSH 0.2.2 keeps falling back to `requestRejection`. No runtime logic change was needed for 0.4.
+- `docs/compatibility.md` adds a DSH 0.4.0-rc.2 audit table; README badges, install snippets and requirements updated.
+
+### Verified
+
+- Against DSH `0.4.0-rc.2`: plugin loads without compatibility skipping, HTTP admission (403/401/200/503), client bundle syntax and UI mount verified; `npm run test:ci` green.
+
 ## [1.1.0] - 2026-12-15
 
 ### Added

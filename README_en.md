@@ -16,7 +16,7 @@
   <img alt="release" src="https://img.shields.io/github/v/release/facadefish/dsh-skill-review?color=success">
   <img alt="ci" src="https://github.com/facadefish/dsh-skill-review/actions/workflows/ci.yml/badge.svg">
   <img alt="node" src="https://img.shields.io/badge/node-%3E%3D24.9-339933?logo=node.js&logoColor=white">
-  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.2%20%7C%200.2.3%20%7C%200.3-4a6cf7">
+  <img alt="dsh" src="https://img.shields.io/badge/DSH-0.2.2%20%7C%200.2.3%20%7C%200.3%20%7C%200.4-4a6cf7">
 </p>
 
 ## What it answers
@@ -49,7 +49,7 @@ Failures take precedence. The threshold has one core definition and is returned 
 
 ## Install
 
-**Requirements**: Node ≥ 24.9 and DSH `0.2.2`, `0.2.3`, or `0.3.x`. Everything runs locally; no API key is needed.
+**Requirements**: Node ≥ 24.9 and DSH `0.2.2`, `0.2.3`, `0.3.x`, or `0.4.x`. Everything runs locally; no API key is needed.
 
 ### DSH Web / Desktop
 
@@ -59,7 +59,7 @@ Open **Plugins → Add Plugin** (or `dshmarket`), search for `dsh-skill-review`,
 
 ```bash
 # Prebuilt GitHub Release package
-dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/download/v1.1.0/dsh-skill-review-1.1.0.tgz
+dsh plugin --profile web add https://github.com/facadefish/dsh-skill-review/releases/download/v1.2.0/dsh-skill-review-1.2.0.tgz
 
 # Local source (run npm run build first)
 dsh plugin --profile web add link:<absolute repository path>
@@ -70,7 +70,7 @@ An upgrade rebuilds the disposable index. Original session logs are unchanged.
 ## Standalone CLI
 
 ```bash
-npm install -g ./dsh-skill-review-1.1.0.tgz
+npm install -g ./dsh-skill-review-1.2.0.tgz
 
 dsh-skill-review scan --json
 dsh-skill-review audit --format md --out report.md
@@ -120,7 +120,7 @@ See [docs/privacy-and-auth.md](docs/privacy-and-auth.md).
 
 - Dispositions are deterministic decision support. They cannot predict future tasks or prove the quality of a skill's content.
 - Only local logs and available current registry snapshots are covered; there is no multi-machine aggregation.
-- DSH `0.2.2`, `0.2.3`, and `0.3.x` are supported. macOS is not in CI.
+- DSH `0.2.2`, `0.2.3`, `0.3.x`, and `0.4.x` are supported. macOS is not in CI.
 - Multiple host instances must not write to the same data directory.
 - Description diffs and invocation evidence do not establish causation between a rewrite and later behavior.
 

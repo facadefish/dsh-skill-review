@@ -1,6 +1,6 @@
 {
   "name": "dsh-skill-review",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local-first skill usage efficiency suite for DeepSeek Harness (DSH): explainable skill dispositions, catalog costs, SQLite index, live workbench, and standalone CLI.",
   "keywords": [
     "dsh",
@@ -79,14 +79,14 @@
   },
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.5.0-0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.1 <5.0.0",
-    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.2-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.2-rc.1 <0.4.0-0",
-    "@deepseek-ai/dsh-host-webserver": ">=0.2.2-rc.1 <0.4.0-0",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.2-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.2-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-host-webserver": ">=0.2.2-rc.1 <0.5.0-0",
     "@deepseek-ai/schemastery": ">=3.18.0 <4.0.0",
     "react": "^18.2.0 || ^19.0.0"
   },
